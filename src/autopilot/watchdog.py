@@ -3,22 +3,23 @@
 The discover tick runs this every few minutes. It notices when the apply worker has stalled and fixes it, so the
 person never has to find out by looking:
 - a job left in 'applying' with no apply run alive (the run died before recording a result) goes back to the queue;
-- an apply cycle that has not started for STALL_MINUTES (launchd skipped it) is started again.
+- an apply cycle that has not started for STALL_MINUTES (launchd or Task Scheduler skipped it) is started again.
 Every fix is logged as a 'watchdog' event and sent as a notification.
 """
 
 from __future__ import annotations
 
-import fcntl
 import os
 import subprocess
 import time
 
 from . import db
 from .config import data_path, settings
+from .osutil import IS_WINDOWS, NO_WINDOW, try_lock, unlock
 
 STALL_MINUTES = 12
 APPLY_AGENT = "com.job-autopilot.apply"
+WINDOWS_TASK_FOLDER = "\\job-autopilot\\"
 
 
 def apply_tick_running() -> bool:
@@ -26,12 +27,10 @@ def apply_tick_running() -> bool:
     path = data_path("locks", "tick-apply.lock")
     if not path.exists():
         return False
-    with open(path) as f:
-        try:
-            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
+    with open(path, "a") as f:
+        if not try_lock(f):
             return True
-        fcntl.flock(f, fcntl.LOCK_UN)
+        unlock(f)
         return False
 
 
@@ -49,6 +48,12 @@ def _launchctl(*args: str, timeout: int = 15) -> bool:
 
 
 def _kickstart() -> bool:
+    if IS_WINDOWS:  # Task Scheduler: start the apply task now (it ignores the request if one is running)
+        try:
+            return subprocess.run(["schtasks", "/Run", "/TN", WINDOWS_TASK_FOLDER + "apply"], capture_output=True,
+                                  timeout=30, creationflags=NO_WINDOW).returncode == 0
+        except subprocess.TimeoutExpired:
+            return False
     # `launchctl kickstart` blocks on a KeepAlive job that launchd keeps in "spawn scheduled" (seen 2026-11-23: no
     # spawn for 7+ minutes and kickstart hung). Reloading the agent spawns it at once through RunAtLoad, so fall back
     # to that. Only called while no apply tick holds its lock, so the reload never stops a run.

@@ -19,10 +19,8 @@ Optional settings in config/search.yaml (all have defaults):
 from __future__ import annotations
 
 import contextlib
-import fcntl
 import os
 import select
-import shutil
 import signal
 import subprocess
 import sys
@@ -34,16 +32,13 @@ from typing import Iterator
 from .. import config as ap_config
 from .. import db, llm
 from ..config import ROOT, VENDOR_DIR, data_path, settings
+from ..osutil import IS_WINDOWS, chrome_path, keep_awake, try_lock, unlock
 from . import botconfig
 from .ingest import CHANNEL, SIGNIN_KIND, SIGNIN_MESSAGE, Ingestor, JsonlTail, add_needs_user_once
 
 BOT_DIR = VENDOR_DIR / "linkedin-applier"
 BOT_SCRIPT = BOT_DIR / "runAiBot.py"
 LOGIN_URL = "https://www.linkedin.com/login"
-CHROME_CANDIDATES = [
-    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-    str(Path.home() / "Applications/Google Chrome.app/Contents/MacOS/Google Chrome"),
-]
 EXIT_NOT_SIGNED_IN, EXIT_CHROME_FAILED, EXIT_BAD_CONFIG = 3, 4, 5
 
 
@@ -62,10 +57,7 @@ def profile_initialized(profile: Path) -> bool:
 
 
 def find_chrome() -> str | None:
-    for c in CHROME_CANDIDATES:
-        if Path(c).exists():
-            return c
-    return shutil.which("google-chrome") or shutil.which("chrome")
+    return chrome_path()
 
 
 @contextlib.contextmanager
@@ -73,15 +65,13 @@ def run_lock() -> Iterator[bool]:
     """One LinkedIn browser at a time (the bot and the login window share the profile)."""
     path = data_path("locks", "linkedin.lock")
     with open(path, "w") as f:
-        try:
-            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
+        if not try_lock(f):
             yield False
             return
         try:
             yield True
         finally:
-            fcntl.flock(f, fcntl.LOCK_UN)
+            unlock(f)
 
 
 # ---------------------------------------------------------------------------- caps
@@ -266,10 +256,7 @@ def _run_bot(conn, cfg_path: Path, results: Path, log_path: Path, *, dry_run: bo
     with open(log_path, "ab") as log:
         proc = subprocess.Popen(cmd, cwd=str(results.parent.parent), env=_bot_env(cfg_path),
                                 stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
-        if sys.platform == "darwin" and shutil.which("caffeinate"):
-            # Keep the Mac awake while the bot runs; exits on its own with the bot.
-            subprocess.Popen(["caffeinate", "-i", "-w", str(proc.pid)],
-                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        keep_awake(proc.pid)  # macOS: caffeinate until the bot exits
         deadline = time.time() + timeout_s
         try:
             while True:
@@ -310,7 +297,7 @@ def _stop(proc: subprocess.Popen) -> int | None:
 
 def open_linkedin_login() -> None:
     """Open Chrome on the bot's persistent profile at linkedin.com/login so you sign in once
-    by hand. Returns when you press Enter here or quit that Chrome (Cmd+Q)."""
+    by hand. Returns when you press Enter here or quit that Chrome."""
     chrome = find_chrome()
     if not chrome:
         print("Google Chrome not found. Install it from https://www.google.com/chrome/")
@@ -333,7 +320,7 @@ def open_linkedin_login() -> None:
         )
         print("A Chrome window opened on the autopilot's own LinkedIn profile.\n"
               "Sign in to LinkedIn there (tick 'Keep me signed in' if offered; finish any security check).\n"
-              "Then press Enter here, or quit that Chrome with Cmd+Q.")
+              "Then press Enter here, or quit that Chrome.")
         try:
             _wait_for_close_or_enter(proc)
         finally:
@@ -356,6 +343,13 @@ def _wait_for_close_or_enter(proc: subprocess.Popen) -> None:
         proc.wait()
         return
     while proc.poll() is None:
+        if IS_WINDOWS:  # select() only takes sockets on Windows: poll the console instead
+            import msvcrt
+
+            if msvcrt.kbhit() and msvcrt.getwche() in "\r\n":
+                return
+            time.sleep(0.5)
+            continue
         ready, _, _ = select.select([sys.stdin], [], [], 1.0)
         if ready:
             sys.stdin.readline()

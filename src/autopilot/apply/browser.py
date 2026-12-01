@@ -13,8 +13,8 @@ import urllib.request
 from pathlib import Path
 
 from ..config import data_path, settings
+from ..osutil import chrome_path, detached, find_processes, kill_matching
 
-CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 BASE_PORT = 9310
 
 
@@ -58,9 +58,7 @@ def is_headless(worker: int) -> bool | None:
     if not _alive(worker):
         return None
     # Read the launch flags: the version endpoint says "Chrome/..." either way.
-    out = subprocess.run(["pgrep", "-lf", f"remote-debugging-port={cdp_port(worker)}"],
-                         capture_output=True, text=True).stdout
-    return "--headless" in out
+    return any("--headless" in cmd for _, cmd in find_processes(f"remote-debugging-port={cdp_port(worker)}"))
 
 
 # Fewer background services: less CPU and memory while forms are filled. Nothing here hides automation.
@@ -95,10 +93,11 @@ def ensure_chrome(worker: int = 0, url: str = "about:blank", headless: bool | No
             # A visible window on this profile is yours (ap login, ap needs open): never close it to run hidden.
             raise VisibleWindowOpen(f"a visible Chrome window is open on worker {worker}")
         close_chrome(worker)
-    if not Path(CHROME).exists():
-        raise RuntimeError("Google Chrome not found at /Applications/Google Chrome.app")
+    chrome = chrome_path()
+    if not chrome:
+        raise RuntimeError("Google Chrome not found: install it from https://www.google.com/chrome/")
     args = [
-        CHROME,
+        chrome,
         f"--remote-debugging-port={cdp_port(worker)}",
         "--remote-debugging-address=127.0.0.1",
         f"--user-data-dir={profile_dir(worker)}",
@@ -113,7 +112,7 @@ def ensure_chrome(worker: int = 0, url: str = "about:blank", headless: bool | No
         args.append("--headless=new")
     args.append(url)
     log = data_path("logs", f"chrome-worker-{worker}.log").open("a")
-    subprocess.Popen(args, stdout=log, stderr=log, start_new_session=True)
+    subprocess.Popen(args, stdout=log, stderr=log, **detached())
     for _ in range(60):
         if _alive(worker):
             return endpoint(worker)
@@ -132,12 +131,12 @@ def close_chrome(worker: int, wait_s: float = 20.0) -> bool:
             b = pw.chromium.connect_over_cdp(endpoint(worker))
             b.new_browser_cdp_session().send("Browser.close")
     except Exception:
-        subprocess.run(["pkill", "-TERM", "-f", f"remote-debugging-port={cdp_port(worker)}"], capture_output=True)
+        kill_matching(f"remote-debugging-port={cdp_port(worker)}")
     deadline = time.time() + wait_s
     while time.time() < deadline and _alive(worker):
         time.sleep(0.5)
     if _alive(worker):
-        subprocess.run(["pkill", "-KILL", "-f", f"remote-debugging-port={cdp_port(worker)}"], capture_output=True)
+        kill_matching(f"remote-debugging-port={cdp_port(worker)}", force=True)
     time.sleep(1.0)  # let Chrome release the profile lock
     return True
 

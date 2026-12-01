@@ -22,9 +22,20 @@ sends the application in its own Chrome.
 
 ## Requirements
 
-macOS (Keychain, launchd), Google Chrome, Node 20+, [uv](https://docs.astral.sh/uv/), and the
-[Claude Code](https://claude.com/claude-code) CLI signed in to a plan with enough usage. A form takes the agent 3 to
-25 minutes; expect a few dozen applications a day before your plan's limit pauses it.
+- **macOS** or **Windows 10/11** (Windows support is new: please open an issue if something breaks).
+- Google Chrome, Node 20+, [uv](https://docs.astral.sh/uv/), and the [Claude Code](https://claude.com/claude-code)
+  CLI signed in to a plan with enough usage. On Windows, Claude Code also needs Git for Windows.
+
+A form takes the agent 3 to 25 minutes; expect a few dozen applications a day before your plan's limit pauses it.
+
+| | macOS | Windows (PowerShell) |
+|---|---|---|
+| Chrome | google.com/chrome | `winget install Google.Chrome` |
+| Node | `brew install node` | `winget install OpenJS.NodeJS.LTS` |
+| uv | `brew install uv` | `winget install astral-sh.uv` |
+| Git | preinstalled | `winget install Git.Git` |
+| Secrets stored in | Keychain | Windows Credential Manager |
+| Background runs via | launchd | Task Scheduler (`\job-autopilot\` tasks, no console window) |
 
 ## Set up with an agent (recommended)
 
@@ -61,7 +72,7 @@ Then edit:
 | `config/answers.yaml` | your answers to common application questions |
 | `config/portals.yml` | the company career pages to scan |
 
-Secrets go to macOS Keychain, never to files:
+Secrets go to macOS Keychain or Windows Credential Manager, never to files:
 
 ```bash
 uv run ap secret set imap-password        # e.g. a Gmail App Password, for one-time codes (read-only)
@@ -83,7 +94,7 @@ uv run ap apply --job 42 --submit      # send it
 uv run ap add <posting url>            # one posting you picked: score, tailor and apply now
 ```
 
-In the background (launchd, every few minutes):
+In the background (every few minutes, while the computer is awake and you are signed in):
 
 ```bash
 uv run ap schedule install
@@ -100,7 +111,8 @@ never sends) until you set `apply.dry_run: false`.
 
 - `config/` (except the `*.example.*` templates) and `data/` are git-ignored: your profile, resume, answers, the
   ledger, tailored documents and screenshots never leave your machine through git.
-- Passwords and tokens are in macOS Keychain under `job-autopilot` / `job-autopilot-secret`.
+- Passwords and tokens are in macOS Keychain under `job-autopilot` / `job-autopilot-secret`, or in Windows
+  Credential Manager as `job-autopilot:<name>` / `job-autopilot-secret:<name>`.
 - Your resume and job descriptions are sent to Claude through your own Claude Code CLI; your answers are typed into
   employer sites. Nothing else is sent anywhere.
 
@@ -109,9 +121,9 @@ never sends) until you set `apply.dry_run: false`.
 - **Never sends twice**: a submit the page doesn't confirm becomes `unconfirmed` and is never retried automatically.
   Same company and same title is skipped for 30 days across sources.
 - **Accounts**: Workday, iCIMS, Taleo and other sites that need one get an account with your email and one strong
-  random password shared by all of them, stored in Keychain (`security find-generic-password -s job-autopilot -a
-  _ats-accounts -w`). The agent types the placeholder `SITE_PASSWORD`; the browser tool substitutes the real one, so
-  the model never sees it. Creating an account accepts that employer's site terms on your behalf
+  random password shared by all of them, stored in Keychain / Credential Manager (see it with
+  `uv run ap secret show-site-password`). The agent types the placeholder `SITE_PASSWORD`; the browser tool
+  substitutes the real one, so the model never sees it. Creating an account accepts that employer's site terms on your behalf
   (`apply.create_accounts: false` to stop that).
 - **Redirects**: tracking links (Appcast, Indeed) and branded career sites are followed to the real applicant
   system, so the right site guide is used.
@@ -129,6 +141,8 @@ never sends) until you set `apply.dry_run: false`.
   bot check. Workday jobs still arrive through LinkedIn, Indeed and company lists, and are applied to on Workday.
 - **LinkedIn jobs without Easy Apply** stay on LinkedIn unless `discovery.linkedin_job_pages` is on (rate limited).
 - The optional `bot` LinkedIn engine uploads your base resume; the default `agent` engine uploads the tailored one.
+- **Windows** is tested by simulating it on macOS, not yet on a real Windows machine. Start with `ap doctor`, a dry
+  run and `ap schedule install`, and report what breaks. The `bot` LinkedIn engine is untested on Windows.
 
 ## Tests
 

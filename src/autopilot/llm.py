@@ -41,7 +41,7 @@ class LLMResult:
 
 
 def claude_bin() -> str:
-    path = shutil.which("claude") or os.path.expanduser("~/.local/bin/claude")
+    path = shutil.which("claude") or os.path.expanduser("~/.local/bin/claude" + (".exe" if os.name == "nt" else ""))
     if not Path(path).exists():
         raise LLMError("Claude Code CLI not found. Install it: https://docs.claude.com/claude-code")
     return path

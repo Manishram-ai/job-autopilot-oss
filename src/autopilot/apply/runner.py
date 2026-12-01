@@ -28,11 +28,12 @@ from ..config import ROOT, data_path, settings
 from ..llm import LLMError, NotLoggedIn, UsageLimited, run_claude
 from ..notify import notify
 from ..secrets import site_password
+from ..osutil import IS_WINDOWS, mcp_command, node_bin
 from . import browser
 from .prompt import OUTPUT_SCHEMA, SYSTEM, build_prompt, playbook_text
 from .verify import enter_code, page_state, screenshot, submit_and_verify
 
-PLAYWRIGHT_MCP = ROOT / "node_modules" / ".bin" / "playwright-mcp"
+PLAYWRIGHT_MCP = node_bin(ROOT, "playwright-mcp")
 _SSO_ORIGINS = ["https://accounts.google.com", "https://appleid.apple.com", "https://www.facebook.com",
                 "https://login.microsoftonline.com", "https://www.dropbox.com", "https://drive.google.com"]
 _LINKEDIN_ORIGINS = ["https://www.linkedin.com", "https://linkedin.com"]
@@ -101,24 +102,25 @@ def _mcp_config(endpoint: str, run_dir: Path, secrets_file: Path, job_id: int, h
                 ats: str = "other") -> dict:
     if not PLAYWRIGHT_MCP.exists():
         raise LLMError("Playwright MCP not installed: run `npm install` in the repo")
+    pw_cmd, pw_args = mcp_command(PLAYWRIGHT_MCP, [
+        "--cdp-endpoint", endpoint,
+        "--secrets", str(secrets_file),
+        "--output-dir", str(run_dir / "mcp-output"),
+        "--blocked-origins", blocked_origins(ats),
+        "--caps", "vision",
+        "--timeout-action", "15000",
+        "--timeout-navigation", "60000",
+        "--file-paths", "absolute",
+    ])
     return {
         "mcpServers": {
             "playwright": {
-                "command": str(PLAYWRIGHT_MCP),
-                "args": [
-                    "--cdp-endpoint", endpoint,
-                    "--secrets", str(secrets_file),
-                    "--output-dir", str(run_dir / "mcp-output"),
-                    "--blocked-origins", blocked_origins(ats),
-                    "--caps", "vision",
-                    "--timeout-action", "15000",
-                    "--timeout-navigation", "60000",
-                    "--file-paths", "absolute",
-                ],
+                "command": pw_cmd,
+                "args": pw_args,
             },
             "autopilot": {
                 "command": sys.executable,
-                "args": ["-m", "autopilot.apply.tools_server"],
+                "args": [*(["-X", "utf8"] if IS_WINDOWS else []), "-m", "autopilot.apply.tools_server"],
                 "env": {
                     "AP_JOB_ID": str(job_id),
                     "AP_TARGET_HOST": host,

@@ -15,8 +15,10 @@ import pytest
 sys.path.insert(0, str(Path(__file__).parent))
 from mock_ats import server as mock  # noqa: E402
 
-CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-pytestmark = pytest.mark.skipif(not Path(CHROME).exists(), reason="Google Chrome not installed")
+from autopilot.osutil import chrome_path  # noqa: E402
+
+CHROME = chrome_path() or ""
+pytestmark = pytest.mark.skipif(not CHROME, reason="Google Chrome not installed")
 
 
 def _free_port() -> int:

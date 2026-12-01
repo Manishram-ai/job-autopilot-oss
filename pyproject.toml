@@ -21,7 +21,7 @@ dependencies = [
 ]
 
 [project.scripts]
-ap = "autopilot.cli:app"
+ap = "autopilot.cli:main"
 
 [dependency-groups]
 dev = [

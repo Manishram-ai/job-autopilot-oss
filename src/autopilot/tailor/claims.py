@@ -14,7 +14,6 @@ After generation every figure in the tailored resume, cover letter and answers i
 
 from __future__ import annotations
 
-import fcntl
 import re
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -22,6 +21,7 @@ from datetime import date
 from typing import Iterator
 
 from .. import config
+from ..osutil import lock, unlock
 from ..db import norm
 from .text import split_sentences
 
@@ -109,11 +109,11 @@ def save_claims(data: dict) -> None:
 @contextmanager
 def claims_lock() -> Iterator[None]:
     with open(config.data_path("locks", "claims.lock"), "w") as fh:
-        fcntl.flock(fh, fcntl.LOCK_EX)
+        lock(fh)
         try:
             yield
         finally:
-            fcntl.flock(fh, fcntl.LOCK_UN)
+            unlock(fh)
 
 
 def _entry_keys(entry: dict) -> set[tuple[float, str]]:

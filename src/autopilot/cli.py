@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import fcntl
 import json
 import urllib.parse
 import os
@@ -20,12 +19,13 @@ from rich.table import Table
 
 from . import db
 from .config import CONFIG_DIR, ROOT, data_path, ensure_config_files, settings
+from .osutil import IS_MAC, IS_WINDOWS, chrome_path, open_path, try_lock
 
 app = typer.Typer(no_args_is_help=True, add_completion=False, help="Job search autopilot run by Claude Code.")
 needs_app = typer.Typer(help="Things the autopilot could not finish without you.")
 claims_app = typer.Typer(help="Approve or reject numbers the tailoring step introduced.")
-secret_app = typer.Typer(help="Store secrets in macOS Keychain.")
-schedule_app = typer.Typer(help="Run the autopilot in the background with launchd.")
+secret_app = typer.Typer(help="Store secrets in macOS Keychain or Windows Credential Manager.")
+schedule_app = typer.Typer(help="Run the autopilot in the background (launchd on macOS, Task Scheduler on Windows).")
 app.add_typer(needs_app, name="needs")
 app.add_typer(claims_app, name="claims")
 app.add_typer(secret_app, name="secret")
@@ -78,7 +78,8 @@ def doctor():
     checks: list[tuple[str, bool, str]] = []
     checks.append(("Claude Code CLI signed in", auth_ok(), "run: claude auth login"))
     checks.append(("Node.js 20+", _node_ok(), "install Node 20+ (career page scanners)"))
-    checks.append(("Google Chrome", Path("/Applications/Google Chrome.app").exists(), "install Google Chrome"))
+    checks.append(("macOS or Windows", IS_MAC or IS_WINDOWS, "this OS is not supported (no secret store or scheduler)"))
+    checks.append(("Google Chrome", chrome_path() is not None, "install Google Chrome"))
     missing = s.using_examples()
     checks.append(("Personal config files", not missing, f"run ap init; missing: {', '.join(missing)}"))
     prof = s.profile.get("personal", {})
@@ -243,7 +244,7 @@ def tracker(open_it: bool = typer.Option(False, "--open", help="Open it in Excel
     path = build()
     console.print(f"Tracker written: [bold]{path}[/bold]")
     if open_it:
-        subprocess.run(["open", str(path)])
+        open_path(path)
 
 
 def _refresh_tracker() -> None:
@@ -260,12 +261,10 @@ def _refresh_tracker() -> None:
 
 @app.command()
 def tick(stage: str = typer.Option("all", help="discover | pipeline (score+tailor) | apply | all")):
-    """One background cycle: whatever is due. launchd runs this every few minutes."""
+    """One background cycle: whatever is due. launchd / Task Scheduler runs this every few minutes."""
     lock_path = data_path("locks", f"tick-{stage}.lock")
     with open(lock_path, "w") as lock:
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
+        if not try_lock(lock):
             return  # previous cycle still running
         conn = _conn()
         s = settings()
@@ -369,9 +368,56 @@ REPORT_PLIST = """<?xml version="1.0" encoding="UTF-8"?>
 """
 
 
+WINDOWS_TASK_FOLDER = "\\job-autopilot\\"
+WINDOWS_TASK_MINUTES = {"discover": 5, "pipeline": 5, "apply": 2}
+
+
+def _ps_quote(s: object) -> str:
+    return "'" + str(s).replace("'", "''") + "'"
+
+
+def _windows_task(name: str, ap_args: list[str], minutes: int | None) -> str:
+    """PowerShell that (re)registers one task under \\job-autopilot\\ for the signed-in user: no console window
+    (pythonw + autopilot.winrun), output to data/logs/<name>.log, never two runs of the same task at once."""
+    pythonw = Path(sys.executable).with_name("pythonw.exe")
+    log = data_path("logs", f"{name}.log")
+    argline = f'-X utf8 -m autopilot.winrun "{log}" ' + " ".join(ap_args)
+    trigger = (f"New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes {minutes})"
+               if minutes else "New-ScheduledTaskTrigger -Daily -At 9pm")
+    return (f"$a = New-ScheduledTaskAction -Execute {_ps_quote(pythonw)} -Argument {_ps_quote(argline)} "
+            f"-WorkingDirectory {_ps_quote(ROOT)}; "
+            f"$t = {trigger}; "
+            "$s = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable "
+            "-AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 3); "
+            f"Register-ScheduledTask -TaskPath {_ps_quote(WINDOWS_TASK_FOLDER)} -TaskName {_ps_quote(name)} "
+            "-Action $a -Trigger $t -Settings $s -Force | Out-Null")
+
+
+def _powershell(script: str) -> subprocess.CompletedProcess:
+    return subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
+                          capture_output=True, text=True, encoding="utf-8", errors="replace")
+
+
+def _schedule_install_windows() -> None:
+    for stage, minutes in WINDOWS_TASK_MINUTES.items():
+        r = _powershell(_windows_task(stage, ["tick", "--stage", stage], minutes))
+        if r.returncode:
+            console.print(f"[red]could not register {stage}:[/red] {r.stderr.strip()[:400]}")
+            raise typer.Exit(1)
+        console.print(f"registered task {WINDOWS_TASK_FOLDER}{stage} (every {minutes} min)")
+    r = _powershell(_windows_task("report", ["report", "--notify"], None))
+    if r.returncode:
+        console.print(f"[red]could not register report:[/red] {r.stderr.strip()[:400]}")
+        raise typer.Exit(1)
+    console.print(f"registered task {WINDOWS_TASK_FOLDER}report (daily report at 9 pm)")
+
+
 @schedule_app.command("install")
 def schedule_install():
     """Start background discovery (every 5 min) and pipeline (every 5 min)."""
+    if IS_WINDOWS:
+        _schedule_install_windows()
+        return
     ap_bin = shutil.which("ap") or str(ROOT / ".venv/bin/ap")
     for stage, path in _plist_paths().items():
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -393,6 +439,11 @@ def schedule_install():
 @schedule_app.command("uninstall")
 def schedule_uninstall():
     """Stop the background jobs."""
+    if IS_WINDOWS:
+        r = _powershell(f"Get-ScheduledTask -TaskPath {_ps_quote(WINDOWS_TASK_FOLDER)} -ErrorAction SilentlyContinue "
+                        "| Unregister-ScheduledTask -Confirm:$false")
+        console.print("removed the job-autopilot tasks" if r.returncode == 0 else f"[red]{r.stderr.strip()[:400]}[/red]")
+        return
     for path in [*_plist_paths().values(), Path.home() / "Library/LaunchAgents/com.job-autopilot.report.plist"]:
         if path.exists():
             subprocess.run(["launchctl", "unload", str(path)], capture_output=True)
@@ -593,8 +644,29 @@ def secret_set(name: str = typer.Argument(..., help="imap-password | telegram-bo
 
     value = typer.prompt(f"Value for {name}", hide_input=True)
     set_secret(name, value)
-    console.print(f"stored {name} in Keychain")
+    console.print(f"stored {name} in {'Windows Credential Manager' if IS_WINDOWS else 'Keychain'}")
+
+
+@secret_app.command("show-site-password")
+def secret_show_site_password():
+    """Print the one password the autopilot uses for your employer-site accounts, to sign in to one by hand."""
+    from .secrets import site_password
+
+    pw, _ = site_password("", create=False)
+    if pw:
+        print(pw)
+    else:
+        console.print("[yellow]No site password yet: one is made the first time the agent creates an account.[/yellow]")
+
+
+def main() -> None:
+    """The `ap` command. On Windows it re-runs itself in Python's UTF-8 mode: config files, prompts and Claude's
+    output are UTF-8, and Windows Python would otherwise read and write text files as cp1252."""
+    if IS_WINDOWS and not sys.flags.utf8_mode:
+        env = {**os.environ, "PYTHONUTF8": "1"}
+        sys.exit(subprocess.call([sys.executable, "-X", "utf8", "-m", "autopilot.cli", *sys.argv[1:]], env=env))
+    app()
 
 
 if __name__ == "__main__":
-    app()
+    main()

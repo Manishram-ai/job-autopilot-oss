@@ -80,7 +80,7 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr(run_mod, "resolve_resume", lambda s: (pdf, "profile documents.resume_pdf"))
     sent = []
     monkeypatch.setattr(autopilot.notify, "notify", lambda *a, **k: sent.append(a))
-    monkeypatch.setattr(run_mod.shutil, "which", lambda name: None)       # no caffeinate in tests
+    monkeypatch.setattr(run_mod, "keep_awake", lambda pid: None)          # no caffeinate in tests
     bot = tmp_path / "fake_bot.py"
     bot.write_text(FAKE_BOT)
     monkeypatch.setattr(run_mod, "BOT_SCRIPT", bot)

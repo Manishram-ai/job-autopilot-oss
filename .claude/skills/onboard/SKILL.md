@@ -25,22 +25,27 @@ secrets in Keychain, a passing `ap doctor`, and one dry-run application they hav
 
 ## 0. Where are we?
 
-Run `uv run ap doctor` (if `uv` or `.venv` is missing, go to step 1). Each red row maps to a step below. If every
+Run `uv run ap doctor` (if `uv` or `.venv` is missing, go to step 1). Commands are the same on macOS and Windows;
+on Windows, paths use backslashes (`data\out\<id>\`). Each red row maps to a step below. If every
 row is green, ask the user what they want to change and jump to that step.
 
 ## 1. Prerequisites
 
-job-autopilot is macOS-only: it stores secrets in Keychain and schedules itself with launchd. If this is not a Mac,
-stop and say so.
+job-autopilot runs on **macOS** (secrets in Keychain, schedule in launchd) and **Windows 10/11** (secrets in
+Windows Credential Manager, schedule in Task Scheduler). On Linux, stop and say it isn't supported yet. Windows
+support is new: tell Windows users to report anything that breaks.
 
 Check each and tell the user what is missing:
 
-| Need | Check | Install |
-|---|---|---|
-| Google Chrome | `/Applications/Google Chrome.app` exists | the user downloads it from google.com/chrome |
-| Node 20+ | `node --version` | `brew install node` |
-| uv | `uv --version` | `brew install uv` |
-| Claude Code CLI, signed in | `claude --version`, then `ap doctor`'s first row | the user runs `claude auth login` |
+| Need | Check | macOS | Windows (PowerShell) |
+|---|---|---|---|
+| Google Chrome | `ap doctor` row "Google Chrome" | google.com/chrome | `winget install Google.Chrome` |
+| Node 20+ | `node --version` | `brew install node` | `winget install OpenJS.NodeJS.LTS` |
+| uv | `uv --version` | `brew install uv` | `winget install astral-sh.uv` |
+| Git (Windows: Claude Code needs Git Bash) | `git --version` | (preinstalled) | `winget install Git.Git` |
+| Claude Code CLI, signed in | `claude --version`, then `ap doctor`'s first row | the user runs `claude auth login` | same |
+
+After a `winget install`, Windows needs a new terminal before the command is found.
 
 All model calls go through the user's Claude Code plan (`claude -p`), not an API key. Tell them each application
 uses some of their plan's usage, and that the autopilot pauses when the limit is reached.
@@ -104,8 +109,9 @@ Batches:
 6. **Volume**: `apply.daily_cap` (default 30 a day, 2 per company) and `apply.workers` (parallel browsers, 1 to
    start).
 7. **Site accounts**: Workday, iCIMS and Taleo need an account per employer. With `apply.create_accounts: true` the
-   agent creates them with their email and one random password kept in Keychain, which accepts each employer's site
-   terms on their behalf. Ask whether they agree; if not, set it to `false` (those jobs go to the needs-you queue).
+   agent creates them with their email and one random password kept in Keychain / Credential Manager, which accepts
+   each employer's site terms on their behalf. They can see that password with `uv run ap secret show-site-password`
+   (never run it yourself). Ask whether they agree; if not, set it to `false` (those jobs go to the needs-you queue).
 8. **LinkedIn and Indeed**: both forbid automated applying and can restrict the account, so
    `apply.channels.linkedin` and `apply.channels.indeed` start off. Jobs found there that link to a company site are
    still applied to on that site. Turn them on only if the user accepts that risk; LinkedIn then needs
@@ -125,7 +131,8 @@ Batches:
 
 ## 7. Secrets (the user types these)
 
-Ask the user to run these in their own terminal, not through you:
+They go to macOS Keychain or Windows Credential Manager. Ask the user to run these in their own terminal, not
+through you:
 
 ```bash
 uv run ap secret set imap-password         # only if email_imap.user is set
@@ -162,7 +169,9 @@ Explain the switches in `config/search.yaml`, then change them only if they ask:
 1. `apply.enabled: true` with `apply.dry_run: true`: the autopilot fills forms in the background but never sends.
    A day of this is a good check.
 2. `apply.dry_run: false`: it sends. A send the page does not confirm becomes `unconfirmed` and is never retried.
-3. `uv run ap schedule install`: runs every few minutes with launchd (`uv run ap schedule uninstall` stops it).
+3. `uv run ap schedule install`: runs every few minutes with launchd on macOS or Task Scheduler on Windows (tasks
+   under `\job-autopilot\`, no console window; logs in `data/logs/`). `uv run ap schedule uninstall` stops it.
+   The computer has to be awake and signed in for runs to happen.
 
 Day to day: `uv run ap status`, `uv run ap needs list` (CAPTCHAs, unknown questions, logins), `uv run ap report`,
 `uv run ap claims review` (numbers the tailoring step wants to use).

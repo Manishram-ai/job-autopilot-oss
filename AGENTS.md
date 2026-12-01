@@ -2,7 +2,8 @@
 
 Job-search autopilot: discover fresh postings, score them against the user's resume, tailor a resume and cover
 letter, and fill and send applications. All model calls go through the user's Claude Code plan with headless
-`claude -p` (no API key). Python 3.12 (uv) + Node 20+. macOS only (Keychain, launchd).
+`claude -p` (no API key). Python 3.12 (uv) + Node 20+. macOS and Windows; every OS difference lives in
+`src/autopilot/osutil.py` and `src/autopilot/secrets.py`.
 
 ## First run
 
@@ -19,6 +20,7 @@ that is the `onboard` skill, `/onboard`). The same applies when `uv run ap docto
 - `src/autopilot/apply/`: form-filling agent: Chrome per worker over CDP, Playwright MCP (`node_modules/.bin/playwright-mcp`), per-ATS guides in `playbooks/`, code-side send and verify
 - `src/autopilot/linkedin/`: LinkedIn Easy Apply (the apply agent by default; the vendored GodsScion bot in `vendor/linkedin-applier/` as an option)
 - `src/autopilot/watchdog.py`: frees jobs left by a dead apply run and restarts a stalled cycle
+- `src/autopilot/osutil.py`: Chrome location, process lookup/kill, file locks, npm shims (macOS / Windows); `winrun.py` is the windowless Task Scheduler entry point
 - `config/*.example.yaml`, `config/portals.example.yml`: committed templates. Everything else in `config/` and all of `data/` is the user's personal data and git-ignored
 
 ## Rules for changes
@@ -26,12 +28,16 @@ that is the `onboard` skill, `/onboard`). The same applies when `uv run ap docto
   phone numbers, addresses or employers in tests, prompts, playbooks or comments. Use Jane Doe / Acme.
 - The apply agent never clicks the final send; `apply/verify.py` does, and an unconfirmed click is never retried.
 - Locked resume fields (company, title, dates, school, degree, certifications) are enforced in code, not only in prompts.
-- Secrets live in macOS Keychain (`ap secret set`). The model never sees site passwords: it types the placeholder
-  `SITE_PASSWORD` and the browser tool substitutes the real one.
+- Secrets live in macOS Keychain or Windows Credential Manager (`ap secret set`). The model never sees site
+  passwords: it types the placeholder `SITE_PASSWORD` and the browser tool substitutes the real one. Never run
+  `ap secret show-site-password` yourself: it prints a password.
+- No OS-specific calls outside `osutil.py` / `secrets.py` / the schedule code in `cli.py`. Text files are UTF-8
+  (`ap` re-runs itself in Python's UTF-8 mode on Windows).
 - No CAPTCHA solving services. Puzzles go to the needs-you queue.
 - Vendored code keeps its LICENSE and a NOTICE listing changes. Do not copy from applytwin (PolyForm Strict).
-- Tests must not touch the user's live autopilot: no real Keychain writes, no launchctl, and never the worker
-  Chrome ports (9310+). Stub `browser.ensure_chrome` / `close_chrome` and `watchdog._kickstart`.
+- Tests must not touch the user's live autopilot: no real Keychain / Credential Manager writes, no launchctl or
+  schtasks, and never the worker Chrome ports (9310+). Stub `browser.ensure_chrome` / `close_chrome` and
+  `watchdog._kickstart`. Windows paths are tested by faking Windows (`tests/test_windows.py`).
 
 ## Tests
 `uv run pytest` (no network, no LLM). Real agent against the local mock ATS: `uv run python scripts/e2e_mock.py`.
