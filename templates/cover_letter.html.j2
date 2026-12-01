@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+{#- Plain one-page cover letter. Same header and font as resume.html.j2 so the pair matches. -#}
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{{ name }} - Cover Letter</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box;
+      font-variant-ligatures: none; font-feature-settings: "liga" 0, "clig" 0, "dlig" 0; }
+  body { font-family: Arial, Helvetica, "Liberation Sans", sans-serif;
+         font-size: {{ st.font }}pt; line-height: {{ st.line }}; color: #111; background: #fff; }
+  a { color: #111; text-decoration: none; }
+  header { text-align: center; padding-bottom: 6pt; border-bottom: 0.7pt solid #111; margin-bottom: 18pt; }
+  h1 { font-size: {{ (st.font * 1.75) | round(1) }}pt; font-weight: 700; line-height: 1.1; }
+  .contact { font-size: {{ (st.font * 0.9) | round(2) }}pt; margin-top: 3pt; }
+  .meta { margin-bottom: 14pt; }
+  p { margin-bottom: 10pt; }
+  .sign { margin-top: 14pt; }
+</style>
+</head>
+<body>
+<header>
+  <h1>{{ name }}</h1>
+  <div class="contact">{% for part in contact %}{% if not loop.first %} | {% endif %}{% if part.href %}<a href="{{ part.href }}">{{ part.text }}</a>{% else %}{{ part.text }}{% endif %}{% endfor %}</div>
+</header>
+<div class="meta">
+  <p>{{ today }}</p>
+  {% if company %}<p>{{ company }}{% if role %}<br>Re: {{ role }}{% endif %}</p>{% endif %}
+</div>
+<p>{{ greeting }}</p>
+{% for para in paragraphs %}<p>{{ para }}</p>
+{% endfor %}
+<p class="sign">{{ sign_off }}<br>{{ name }}</p>
+</body>
+</html>

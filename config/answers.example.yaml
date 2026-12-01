@@ -1,0 +1,25 @@
+# Your answer bank for application questions. Copy to config/answers.yaml (git-ignored).
+# The apply agent uses these first, matched by meaning. Questions it had to answer itself are
+# logged to the database; promote good ones here with `ap answers review`.
+
+answers:
+  - q: How did you hear about this position?
+    a: Company careers page
+  - q: Are you willing to work in the office / hybrid?
+    a: "Yes"
+  - q: Have you previously worked for this company?
+    a: "No"
+  - q: Are you at least 18 years of age?
+    a: "Yes"
+  - q: Can you pass a background check?
+    a: "Yes"
+  - q: Do you have a non-compete or other restrictive agreement?
+    a: "No"
+  - q: Why do you want to work here?
+    a: GENERATE   # GENERATE = write a short company-specific answer from the job and your resume
+
+# Questions the agent must never answer itself. Matching jobs go to your needs-you list.
+never_answer:
+  - criminal record or convictions
+  - salary history / current compensation
+  - security clearance level

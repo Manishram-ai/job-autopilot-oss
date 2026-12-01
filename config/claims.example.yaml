@@ -1,0 +1,15 @@
+# Approved numbers. Copy to config/claims.yaml (git-ignored).
+#
+# In bold mode the tailoring step may reframe or estimate numbers. Any number that is not
+# already in resume.yaml is added under `pending` the first time it appears. Move it to
+# `approved` (or delete it) with `ap claims review`. Every later application reuses the same
+# approved figure, so two applications never claim different numbers for the same work.
+
+approved: []
+#  - claim: "Cut p99 latency ~40% on the ledger service"
+#    context: Acme Payments, ledger migration
+#    first_used: 2026-11-18
+
+pending: []
+
+rejected: []

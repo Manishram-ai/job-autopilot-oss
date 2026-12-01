@@ -1,0 +1,60 @@
+# Your master resume: everything you might want on any version. Copy to config/resume.yaml,
+# or run `ap init --resume path/to/resume.pdf` to have Claude convert your current resume.
+#
+# Tailoring picks, reorders and rewrites bullets from here. It never changes:
+# companies, titles, dates, schools, degrees or certifications.
+
+basics:
+  name: Jane Doe
+  headline: Backend Software Engineer
+  email: jane@example.com
+  phone: "+1 555 555 0100"
+  location: New York, NY
+  links:
+    - https://www.linkedin.com/in/janedoe
+    - https://github.com/janedoe
+
+summary: >
+  Backend engineer with 5 years building payment and data platforms in Python and Go.
+
+experience:
+  - company: Acme Payments
+    title: Senior Software Engineer
+    location: New York, NY
+    start: 2022-03
+    end: present
+    bullets:
+      - Led migration of the ledger service from a monolith to Go microservices, cutting p99 latency 38%.
+      - Built an idempotent webhook delivery system handling 2M events/day on Kafka and Postgres.
+      - Mentored 3 engineers; ran the team's on-call rotation and incident reviews.
+  - company: DataCo
+    title: Software Engineer
+    location: Remote
+    start: 2019-06
+    end: 2022-02
+    bullets:
+      - Wrote Python ETL pipelines on Airflow loading 400GB/day into Snowflake.
+      - Added data quality checks that caught 90% of bad loads before they reached dashboards.
+
+projects:
+  - name: tinyqueue
+    link: https://github.com/janedoe/tinyqueue
+    tech: [Rust]
+    bullets:
+      - A persistent job queue in 2k lines of Rust with exactly-once semantics.
+
+education:
+  - school: State University
+    degree: B.S.
+    field: Computer Science
+    start: 2015-09
+    end: 2019-05
+
+skills:
+  languages: [Python, Go, SQL, Rust, TypeScript]
+  frameworks: [FastAPI, Django, gRPC]
+  data: [Postgres, Kafka, Snowflake, Airflow, Redis]
+  cloud: [AWS, Docker, Kubernetes, Terraform]
+
+certifications: []
+awards: []

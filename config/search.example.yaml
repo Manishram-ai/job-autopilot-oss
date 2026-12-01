@@ -1,0 +1,173 @@
+# Copy to config/search.yaml and edit. `ap init` does this for you.
+
+search:
+  # Search terms sent to LinkedIn / Indeed / ZipRecruiter, and used to pre-filter ATS postings.
+  titles:
+    - Software Engineer
+    - Backend Engineer
+  # A posting's title must match at least one of these (case-insensitive regex) to be considered.
+  title_include:
+    - "software engineer"
+    - "backend"
+    - "full[- ]?stack"
+    - "platform engineer"
+  # Drop postings whose title matches any of these.
+  # Never apply to these companies (whole-word match) or to postings whose link goes to these hosts.
+  company_exclude: []
+  apply_host_exclude: []   # e.g. [amazon.jobs]
+  title_exclude:
+    - "\\bintern\\b"
+    - "\\bprincipal\\b"
+    - "\\bdirector\\b"
+    - "\\bmanager\\b"
+  # Location filter. A posting passes if its location contains any of these, or it is remote and remote_ok is true.
+  locations:
+    - "United States"
+    - "USA"
+    - "New York"
+    - "San Francisco"
+  remote_ok: true
+  # Only keep postings first published (or first seen) within this many minutes.
+  max_age_minutes: 60
+
+discovery:
+  # Company career pages (Greenhouse, Lever, Ashby, Workday, SmartRecruiters, ...). See config/portals.yml.
+  portals_file: config/portals.yml
+  ats_poll_minutes: 10
+  # Job boards via JobSpy. LinkedIn throttles bursts: keep this slow.
+  boards: [linkedin, indeed, zip_recruiter]
+  boards_poll_minutes: 20
+  boards_location: "United States"
+  results_per_term: 25
+  # Optional proxies for JobSpy, e.g. ["user:pass@host:port"]
+  proxies: []
+  # Read public LinkedIn job pages to find the company's own apply link (so the job is applied to on the
+  # company site). LinkedIn rate-limits this quickly; off by default.
+  linkedin_job_pages: false
+  linkedin_backoff_minutes: 60
+  # Pause between job-board searches, seconds [min, max].
+  boards_delay_seconds: [4, 10]
+  # Companies to watch on the job boards as well (useful for Workday employers, whose own boards block
+  # scripted reads). Each poll adds, per search title:
+  #   LinkedIn: ONE search filtered to all companies that have a linkedin_company_id (LinkedIn's f_C filter).
+  #     To find an id: on linkedin.com/jobs search anything, open the "Company" filter and pick the company;
+  #     the page URL then contains f_C=<id> (e.g. f_C=3608 for NVIDIA). Or open the company page, view the page
+  #     source and search for "fsd_company:".
+  #   Indeed: `<title> (company:"A" OR company:"B" ...)` for a few companies per query; rows from other
+  #     companies are dropped. Searches beyond indeed_target_searches_per_poll rotate across polls.
+  # Same hours_old, pacing, LinkedIn 429 backoff and first-scan baseline as the other searches.
+  target_companies: []
+  #   - name: NVIDIA
+  #     linkedin_company_id: 3608
+  #   - name: Salesforce
+  #     linkedin_company_id: 3185
+  #   - name: Walmart            # name only: Indeed searches it, LinkedIn cannot without an id
+  #   - name: Capital One
+  #     aliases: ["Capital One Financial"]   # other spellings of the employer name on the boards
+  target_boards: [linkedin, indeed]
+  indeed_companies_per_query: 6
+  indeed_target_searches_per_poll: 6
+  # Career-page scanner tuning.
+  ats_concurrency: 10
+  ats_request_timeout_seconds: 30
+  ats_max_details_per_scan: 80
+  # Lever gives a creation time, not a publish time: postings first seen after the baseline get this grace.
+  created_at_grace_hours: 72
+  # SimplifyJobs' public New-Grad-Positions list (active new-grad roles with direct company links).
+  # These stay eligible for max_age_days, since new-grad roles stay open for weeks; per_scan caps the
+  # page reads per ATS scan so a backlog fills in over a few scans.
+  simplify:
+    enabled: false   # turn on if you are looking for new-grad / entry-level roles
+    max_age_days: 30
+    categories: [Software, AI/ML/Data]
+    per_scan: 40
+    poll_minutes: 30
+
+scoring:
+  model: sonnet
+  # 0-100. Jobs below this are not tailored or applied to.
+  min_score: 70
+  # Optional lower bar for titles that say new grad / entry level / junior / associate / "I".
+  # min_score_new_grad: 50
+
+tailoring:
+  model: sonnet
+  # bold: strong framing, numbers can be reframed/estimated (new ones go to claims.yaml for approval).
+  # Employers, titles, dates, degrees and certifications are always locked.
+  mode: bold
+  max_pages: 1
+  cover_letter: true
+  # Run a second reviewer pass on each resume.
+  review: true
+
+apply:
+  # Master switch. Nothing is submitted while this is false.
+  enabled: false
+  # Fill every form but do not click the final Submit.
+  dry_run: true
+  workers: 1
+  # Run the autopilot's Chrome hidden (no window) and quit it after every cycle: far less CPU and heat.
+  # `ap needs open` and `ap login` still show a normal window. The signed-in LinkedIn profile stays a
+  # normal window unless headless_linkedin is true.
+  headless: true
+  headless_linkedin: false
+  close_browser_after_cycle: true
+  model: sonnet
+  # Minutes before an apply attempt is abandoned.
+  timeout_minutes: 25
+  # Minutes to wait for an emailed security code; 0 parks the job (nothing sent) so the queue keeps moving.
+  code_wait_minutes: 20
+  create_accounts: true
+  # LinkedIn jobs: "agent" = this engine (reads the page like a person, tailored resume, follows
+  # "Apply on company website"); "bot" = the vendored GodsScion Easy Apply bot (breaks when LinkedIn changes its page).
+  linkedin_engine: agent
+  # Optional model per channel, e.g. haiku for short LinkedIn Easy Apply forms. Others use apply.model.
+  models: {}
+  daily_cap:
+    total: 30
+    linkedin: 5
+    indeed: 8
+    per_company: 2
+    # company_overrides:            # per-employer exceptions to per_company
+    #   Example Corp: 5
+  # Turn individual channels on or off.
+  channels:
+    greenhouse: true
+    lever: true
+    ashby: true
+    smartrecruiters: true
+    workday: true
+    icims: true
+    workable: true
+    bamboohr: true
+    recruitee: true
+    teamtailor: true
+    breezy: true
+    personio: true
+    jazzhr: true
+    jobvite: true
+    paylocity: true
+    taleo: true
+    rippling: true
+    indeed: false
+    linkedin: false
+    other: true      # custom career sites; the agent uses the generic guide
+
+linkedin:
+  # LinkedIn Easy Apply (apply.channels.linkedin must be true). Sign in once: `ap login --linkedin`.
+  min_interval_minutes: 30     # unattended runs at most this often
+  time_posted_seconds: 3600    # only postings from the past hour
+  job_gap_seconds: [25, 70]    # pause between applications
+  search_gap_seconds: [15, 45]
+  long_break_every: 4
+  long_break_seconds: [90, 240]
+  max_result_pages: 5
+  bad_words: []                # skip postings whose description contains any of these
+
+notify:
+  # https://ntfy.sh topic name (pick something unguessable), or leave empty.
+  ntfy_topic: ""
+  # Telegram: store the bot token in Keychain with `ap secret set telegram-bot-token`.
+  telegram_chat_id: ""
+  # What to push: new matches, applied, needs_you
+  events: [match, applied, needs_you, report]

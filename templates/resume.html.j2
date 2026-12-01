@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+{#- Single-column, ATS-parseable resume. Layout after "Jake's Resume" (see prompts/NOTICE.md):
+    real selectable text, standard section headings, no tables, columns, icons, floats or
+    generated content for key text, no letter-spacing (it splits words in the PDF text layer),
+    ligatures off (so "fi" stays two letters for keyword search). Arial, not Helvetica Neue:
+    pypdf splits Helvetica Neue words onto separate lines. -#}
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{{ r.basics.name }} - Resume</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box;
+      font-variant-ligatures: none; font-feature-settings: "liga" 0, "clig" 0, "dlig" 0; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { font-family: Arial, Helvetica, "Liberation Sans", sans-serif;
+         font-size: {{ st.font }}pt; line-height: {{ st.line }}; color: #111; background: #fff; }
+  a { color: #111; text-decoration: none; }
+  header { text-align: center; margin-bottom: {{ st.gap }}pt; }
+  h1 { font-size: {{ (st.font * 1.9) | round(1) }}pt; font-weight: 700; line-height: 1.1; }
+  .headline { font-size: {{ (st.font * 1.08) | round(2) }}pt; margin-top: 1pt; }
+  .contact { font-size: {{ (st.font * 0.93) | round(2) }}pt; margin-top: 2pt; }
+  h2 { font-size: {{ (st.font * 1.08) | round(2) }}pt; font-weight: 700; border-bottom: 0.7pt solid #111;
+       padding-bottom: 1pt; margin: {{ st.gap }}pt 0 {{ (st.gap * 0.5) | round(1) }}pt; }
+  section > :last-child { margin-bottom: 0; }
+  .entry { margin-bottom: {{ (st.gap * 0.7) | round(1) }}pt; }
+  .row { display: flex; justify-content: space-between; align-items: baseline; gap: 8pt; }
+  .row .right { white-space: nowrap; flex-shrink: 0; }
+  .org { font-weight: 700; }
+  .role { font-style: italic; }
+  ul { margin: 1pt 0 0 {{ (st.font * 1.25) | round(1) }}pt; }
+  li { margin-bottom: {{ st.bullet_gap }}pt; padding-left: 1pt; }
+  .skills p { margin-bottom: 1pt; }
+  .label { font-weight: 700; }
+</style>
+</head>
+<body>
+<header>
+  <h1>{{ r.basics.name }}</h1>
+  {% if r.basics.headline %}<div class="headline">{{ r.basics.headline }}</div>{% endif %}
+  <div class="contact">{% for part in contact %}{% if not loop.first %} | {% endif %}{% if part.href %}<a href="{{ part.href }}">{{ part.text }}</a>{% else %}{{ part.text }}{% endif %}{% endfor %}</div>
+</header>
+
+{% if r.summary %}
+<section>
+  <h2>Summary</h2>
+  <p>{{ r.summary }}</p>
+</section>
+{% endif %}
+
+{% if r.experience %}
+<section>
+  <h2>Experience</h2>
+  {% for e in r.experience %}
+  <div class="entry">
+    <div class="row"><span class="org">{{ e.company }}</span><span class="right">{{ dr(e.start, e.end) }}</span></div>
+    <div class="row"><span class="role">{{ e.title }}</span><span class="right">{{ e.location }}</span></div>
+    {% if e.bullets %}<ul>{% for b in e.bullets %}<li>{{ b }}</li>{% endfor %}</ul>{% endif %}
+  </div>
+  {% endfor %}
+</section>
+{% endif %}
+
+{% if r.projects %}
+<section>
+  <h2>Projects</h2>
+  {% for p in r.projects %}
+  <div class="entry">
+    <div class="row"><span><span class="org">{{ p.name }}</span>{% if p.tech %} | <span class="role">{{ p.tech | join(", ") }}</span>{% endif %}</span>{% if p.link %}<span class="right"><a href="{{ p.link }}">{{ bare(p.link) }}</a></span>{% endif %}</div>
+    {% if p.bullets %}<ul>{% for b in p.bullets %}<li>{{ b }}</li>{% endfor %}</ul>{% endif %}
+  </div>
+  {% endfor %}
+</section>
+{% endif %}
+
+{% if r.education %}
+<section>
+  <h2>Education</h2>
+  {% for e in r.education %}
+  <div class="entry">
+    <div class="row"><span class="org">{{ e.school }}</span><span class="right">{{ dr(e.start, e.end) }}</span></div>
+    {% set deg = [e.degree, e.field] | select | join(", ") %}
+    {% if deg %}<div class="role">{{ deg }}</div>{% endif %}
+    {% if e.get("details") %}<div class="details">{{ e.get("details") }}</div>{% endif %}
+  </div>
+  {% endfor %}
+</section>
+{% endif %}
+
+{% if r.skills %}
+<section class="skills">
+  <h2>Skills</h2>
+  {% for cat, items in r.skills.items() %}<p><span class="label">{{ label(cat) }}:</span> {{ items | join(", ") }}</p>{% endfor %}
+</section>
+{% endif %}
+
+{% if r.certifications %}
+<section>
+  <h2>Certifications</h2>
+  <ul>{% for c in r.certifications %}<li>{{ c.name }}{% set extra = [c.get("issuer"), fd(c.get("date", ""))] | select | join(", ") %}{% if extra %} ({{ extra }}){% endif %}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+
+{% if r.publications %}
+<section>
+  <h2>Publications</h2>
+  <ul>{% for p in r.publications %}{% set issuer = p.get("issuer", "") %}{% set date = fd(p.get("date", "")) %}<li>{{ p.name }}{% if issuer %}. {{ issuer }}{% endif %}{% if date and date not in issuer %}, {{ date }}{% endif %}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+
+{% if r.awards %}
+<section>
+  <h2>Awards</h2>
+  <ul>{% for a in r.awards %}<li>{{ a.name }}{% set extra = [a.get("issuer"), fd(a.get("date", ""))] | select | join(", ") %}{% if extra %} ({{ extra }}){% endif %}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+</body>
+</html>

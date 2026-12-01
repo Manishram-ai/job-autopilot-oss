@@ -1,0 +1,666 @@
+# Company career pages for the ATS scan (scripts/scan_ats.mjs). `ap init` copies this to config/portals.yml.
+#
+# Each entry needs a name and a careers_url on the ATS's own host; the provider is detected from it:
+#   Greenhouse       https://job-boards.greenhouse.io/<slug>
+#   Lever            https://jobs.lever.co/<slug>
+#   Ashby            https://jobs.ashbyhq.com/<slug>
+#   Workday          https://<tenant>.<wdN>.myworkdayjobs.com/<site>   (or https://<wdN>.myworkdaysite.com/recruiting/<tenant>/<site>)
+#   SmartRecruiters  https://jobs.smartrecruiters.com/<slug>
+#   Workable         https://apply.workable.com/<slug>
+#   Rippling         https://ats.rippling.com/<slug>/jobs
+#   also iCIMS, BambooHR, Recruitee, Teamtailor, Breezy, Personio, JazzHR, Jobvite, Paylocity, Taleo:
+#   see vendor/career-ops/providers/<name>.mjs for the URL shape each one reads.
+# Company career sites (branded front ends and big-tech job search; see the last section) are read too:
+#   eightfold (<tenant>.eightfold.ai), phenom, radancy, jibeapply, oraclecloud, avature, successfactors,
+#   apple, amazon, google, ibm. phenom / radancy / jibeapply / ibm entries need `provider:` set.
+#   Their postings are applied to wherever the job link leads (often Workday): ats comes from that link.
+# Optional per entry:
+#   enabled: false            skip it without deleting it
+#   provider: <id>            bypass detection (e.g. a branded careers_url plus api: on the ATS host)
+#   api: <url>                the ATS URL when careers_url is the company's own page
+#   min_interval_minutes: 30  poll this board less often than discovery.ats_poll_minutes (big boards)
+#   max_pages: <n>            page cap per poll (newest-first sources only need the first pages)
+# Add one from the shell:  uv run python -c "from autopilot.discovery import add_company; print(add_company('https://jobs.lever.co/acme'))"
+#
+# Every enabled board below answered with at least one open posting on 2026-11-18 (read-only check of the
+# public board APIs). A few slugs were looked up in the career-ops employer registry
+# (https://github.com/career-ops-hq/career-ops, employers/, CC BY 4.0).
+#
+# The first scan of each board only records what is already open (status filtered_out, reason 'baseline');
+# from then on, postings that appear are the new ones.
+
+tracked_companies:
+
+  # --- Greenhouse (132) ---
+  - name: Abnormal Security
+    careers_url: https://job-boards.greenhouse.io/abnormalsecurity
+  - name: Affirm
+    careers_url: https://job-boards.greenhouse.io/affirm
+  - name: Airbnb
+    careers_url: https://job-boards.greenhouse.io/airbnb
+  - name: Airtable
+    careers_url: https://job-boards.greenhouse.io/airtable
+  - name: Algolia
+    careers_url: https://job-boards.greenhouse.io/algolia
+  - name: Anduril
+    careers_url: https://job-boards.greenhouse.io/andurilindustries
+  - name: Anthropic
+    careers_url: https://job-boards.greenhouse.io/anthropic
+  - name: AppLovin
+    careers_url: https://job-boards.greenhouse.io/applovin
+  - name: Archer Aviation
+    careers_url: https://job-boards.greenhouse.io/archer56
+  - name: Asana
+    careers_url: https://job-boards.greenhouse.io/asana
+  - name: AssemblyAI
+    careers_url: https://job-boards.greenhouse.io/assemblyai
+  - name: Astranis
+    careers_url: https://job-boards.greenhouse.io/astranis
+  - name: Betterment
+    careers_url: https://job-boards.greenhouse.io/betterment
+  - name: BILL
+    careers_url: https://job-boards.greenhouse.io/billcom
+  - name: Box
+    careers_url: https://job-boards.greenhouse.io/boxinc
+  - name: Braze
+    careers_url: https://job-boards.greenhouse.io/braze
+  - name: Brex
+    careers_url: https://job-boards.greenhouse.io/brex
+  - name: Calendly
+    careers_url: https://job-boards.greenhouse.io/calendly
+  - name: Carta
+    careers_url: https://job-boards.greenhouse.io/carta
+  - name: Celonis
+    careers_url: https://job-boards.greenhouse.io/celonis
+  - name: Chainguard
+    careers_url: https://job-boards.greenhouse.io/chainguard
+  - name: Checkr
+    careers_url: https://job-boards.greenhouse.io/checkr
+  - name: Chime
+    careers_url: https://job-boards.greenhouse.io/chime
+  - name: CircleCI
+    careers_url: https://job-boards.greenhouse.io/circleci
+  - name: CLEAR
+    careers_url: https://job-boards.greenhouse.io/clear
+  - name: Cloudflare
+    careers_url: https://job-boards.greenhouse.io/cloudflare
+  - name: Cockroach Labs
+    careers_url: https://job-boards.greenhouse.io/cockroachlabs
+  - name: Coinbase
+    careers_url: https://job-boards.greenhouse.io/coinbase
+  - name: Contentful
+    careers_url: https://job-boards.greenhouse.io/contentful
+  - name: CoreWeave
+    careers_url: https://job-boards.greenhouse.io/coreweave
+  - name: Couchbase
+    careers_url: https://job-boards.greenhouse.io/couchbaseinc
+  - name: Coursera
+    careers_url: https://job-boards.greenhouse.io/coursera
+  - name: Cresta
+    careers_url: https://job-boards.greenhouse.io/cresta
+  - name: Cribl
+    careers_url: https://job-boards.greenhouse.io/cribl
+  - name: Databricks
+    careers_url: https://job-boards.greenhouse.io/databricks
+  - name: Datadog
+    careers_url: https://job-boards.greenhouse.io/datadog
+  - name: Dataiku
+    careers_url: https://job-boards.greenhouse.io/dataiku
+  - name: Descript
+    careers_url: https://job-boards.greenhouse.io/descript
+  - name: DigitalOcean
+    careers_url: https://job-boards.greenhouse.io/digitalocean98
+  - name: Discord
+    careers_url: https://job-boards.greenhouse.io/discord
+  - name: DoorDash
+    careers_url: https://job-boards.greenhouse.io/doordashusa
+  - name: Doximity
+    careers_url: https://job-boards.greenhouse.io/doximity
+  - name: Dropbox
+    careers_url: https://job-boards.greenhouse.io/dropbox
+  - name: Duolingo
+    careers_url: https://job-boards.greenhouse.io/duolingo
+  - name: Elastic
+    careers_url: https://job-boards.greenhouse.io/elastic
+  - name: Epic Games
+    careers_url: https://job-boards.greenhouse.io/epicgames
+  - name: Faire
+    careers_url: https://job-boards.greenhouse.io/faire
+  - name: Fastly
+    careers_url: https://job-boards.greenhouse.io/fastly
+  - name: Figma
+    careers_url: https://job-boards.greenhouse.io/figma
+  - name: Figure AI
+    careers_url: https://job-boards.greenhouse.io/figureai
+  - name: Fireblocks
+    careers_url: https://job-boards.greenhouse.io/fireblocks
+  - name: Fivetran
+    careers_url: https://job-boards.greenhouse.io/fivetran
+  - name: Flatiron Health
+    careers_url: https://job-boards.greenhouse.io/flatironhealth
+  - name: Flexport
+    careers_url: https://job-boards.greenhouse.io/flexport
+  - name: Gemini
+    careers_url: https://job-boards.greenhouse.io/gemini
+  - name: GitLab
+    careers_url: https://job-boards.greenhouse.io/gitlab
+  - name: Glean
+    careers_url: https://job-boards.greenhouse.io/gleanwork
+  - name: Gong
+    careers_url: https://job-boards.greenhouse.io/gongio
+  - name: Grafana Labs
+    careers_url: https://job-boards.greenhouse.io/grafanalabs
+  - name: Gusto
+    careers_url: https://job-boards.greenhouse.io/gusto
+  - name: Harness
+    careers_url: https://job-boards.greenhouse.io/harnessinc
+  - name: Honeycomb
+    careers_url: https://job-boards.greenhouse.io/honeycomb
+  - name: HubSpot
+    careers_url: https://job-boards.greenhouse.io/hubspotjobs
+  - name: Hudson River Trading
+    careers_url: https://job-boards.greenhouse.io/wehrtyou
+  - name: Huntress
+    careers_url: https://job-boards.greenhouse.io/huntress
+  - name: Instacart
+    careers_url: https://job-boards.greenhouse.io/instacart
+  - name: Intercom
+    careers_url: https://job-boards.greenhouse.io/intercom
+  - name: Jane Street
+    careers_url: https://job-boards.greenhouse.io/janestreet
+  - name: Khan Academy
+    careers_url: https://job-boards.greenhouse.io/khanacademy
+  - name: Labelbox
+    careers_url: https://job-boards.greenhouse.io/labelbox
+  - name: Lattice
+    careers_url: https://job-boards.greenhouse.io/lattice
+  - name: LaunchDarkly
+    careers_url: https://job-boards.greenhouse.io/launchdarkly
+  - name: Lucid Software
+    careers_url: https://job-boards.greenhouse.io/lucidsoftware
+  - name: Lyft
+    careers_url: https://job-boards.greenhouse.io/lyft
+  - name: Mercury
+    careers_url: https://job-boards.greenhouse.io/mercury
+  - name: Mixpanel
+    careers_url: https://job-boards.greenhouse.io/mixpanel
+  - name: MongoDB
+    careers_url: https://job-boards.greenhouse.io/mongodb
+  - name: Mozilla
+    careers_url: https://job-boards.greenhouse.io/mozilla
+  - name: Navan
+    careers_url: https://job-boards.greenhouse.io/tripactions
+  - name: Neo4j
+    careers_url: https://job-boards.greenhouse.io/neo4j
+  - name: Netlify
+    careers_url: https://job-boards.greenhouse.io/netlify
+  - name: New Relic
+    careers_url: https://job-boards.greenhouse.io/newrelic
+  - name: Nextdoor
+    careers_url: https://job-boards.greenhouse.io/nextdoor
+  - name: Nuro
+    careers_url: https://job-boards.greenhouse.io/nuro
+  - name: Okta
+    careers_url: https://job-boards.greenhouse.io/okta
+  - name: Oscar Health
+    careers_url: https://job-boards.greenhouse.io/oscar
+  - name: PagerDuty
+    careers_url: https://job-boards.greenhouse.io/pagerduty
+  - name: Peloton
+    careers_url: https://job-boards.greenhouse.io/peloton
+  - name: Pinterest
+    careers_url: https://job-boards.greenhouse.io/pinterest
+  - name: Planet Labs
+    careers_url: https://job-boards.greenhouse.io/planetlabs
+  - name: PlanetScale
+    careers_url: https://job-boards.greenhouse.io/planetscale
+  - name: Point72
+    careers_url: https://job-boards.greenhouse.io/point72
+  - name: Reddit
+    careers_url: https://job-boards.greenhouse.io/reddit
+  - name: Relativity Space
+    careers_url: https://job-boards.greenhouse.io/relativity
+  - name: Riot Games
+    careers_url: https://job-boards.greenhouse.io/riotgames
+  - name: Ripple
+    careers_url: https://job-boards.greenhouse.io/ripple
+  - name: Robinhood
+    careers_url: https://job-boards.greenhouse.io/robinhood
+  - name: Roblox
+    careers_url: https://job-boards.greenhouse.io/roblox
+  - name: Rocket Lab
+    careers_url: https://job-boards.greenhouse.io/rocketlab
+  - name: Rubrik
+    careers_url: https://job-boards.greenhouse.io/rubrik
+  - name: Samsara
+    careers_url: https://job-boards.greenhouse.io/samsara
+  - name: Scale AI
+    careers_url: https://job-boards.greenhouse.io/scaleai
+  - name: Sigma Computing
+    careers_url: https://job-boards.greenhouse.io/sigmacomputing
+  - name: SingleStore
+    careers_url: https://job-boards.greenhouse.io/singlestore
+  - name: Smartsheet
+    careers_url: https://job-boards.greenhouse.io/smartsheet
+  - name: Snorkel AI
+    careers_url: https://job-boards.greenhouse.io/snorkelai
+  - name: SoFi
+    careers_url: https://job-boards.greenhouse.io/sofi
+  - name: Sourcegraph
+    careers_url: https://job-boards.greenhouse.io/sourcegraph91
+  - name: SpaceX
+    careers_url: https://job-boards.greenhouse.io/spacex
+  - name: Sprout Social
+    careers_url: https://job-boards.greenhouse.io/sproutsocial
+  - name: Squarepoint
+    careers_url: https://job-boards.greenhouse.io/squarepointcapital
+  - name: Squarespace
+    careers_url: https://job-boards.greenhouse.io/squarespace
+  - name: Starburst
+    careers_url: https://job-boards.greenhouse.io/starburst
+  - name: Stitch Fix
+    careers_url: https://job-boards.greenhouse.io/stitchfix
+  - name: Stripe
+    careers_url: https://job-boards.greenhouse.io/stripe
+  - name: Tines
+    careers_url: https://job-boards.greenhouse.io/tines
+  - name: Toast
+    careers_url: https://job-boards.greenhouse.io/toast
+  - name: Together AI
+    careers_url: https://job-boards.greenhouse.io/togetherai
+  - name: Twilio
+    careers_url: https://job-boards.greenhouse.io/twilio
+  - name: Twitch
+    careers_url: https://job-boards.greenhouse.io/twitch
+  - name: Udemy
+    careers_url: https://job-boards.greenhouse.io/udemy
+  - name: Upstart
+    careers_url: https://job-boards.greenhouse.io/upstart
+  - name: Vercel
+    careers_url: https://job-boards.greenhouse.io/vercel
+  - name: Verkada
+    careers_url: https://job-boards.greenhouse.io/verkada
+  - name: Waymo
+    careers_url: https://job-boards.greenhouse.io/waymo
+  - name: Wiz
+    careers_url: https://job-boards.greenhouse.io/wizinc
+  - name: Yext
+    careers_url: https://job-boards.greenhouse.io/yext
+  - name: Yugabyte
+    careers_url: https://job-boards.greenhouse.io/yugabyte
+  - name: Zipline
+    careers_url: https://job-boards.greenhouse.io/flyzipline
+  - name: Zocdoc
+    careers_url: https://job-boards.greenhouse.io/zocdoc
+  - name: ZoomInfo
+    careers_url: https://job-boards.greenhouse.io/zoominfo
+  - name: Zscaler
+    careers_url: https://job-boards.greenhouse.io/zscaler
+
+  # --- Lever (13) ---
+  - name: Aledade
+    careers_url: https://jobs.lever.co/aledade
+  - name: Anchorage Digital
+    careers_url: https://jobs.lever.co/anchorage
+  - name: Hive
+    careers_url: https://jobs.lever.co/hive
+  - name: Included Health
+    careers_url: https://jobs.lever.co/includedhealth
+  - name: Nium
+    careers_url: https://jobs.lever.co/nium
+  - name: Outreach
+    careers_url: https://jobs.lever.co/outreach
+  - name: Palantir
+    careers_url: https://jobs.lever.co/palantir
+  - name: Ro
+    careers_url: https://jobs.lever.co/ro
+  - name: Secureframe
+    careers_url: https://jobs.lever.co/secureframe
+  - name: Spotify
+    careers_url: https://jobs.lever.co/spotify
+  - name: Tala
+    careers_url: https://jobs.lever.co/tala
+  - name: Wealthfront
+    careers_url: https://jobs.lever.co/wealthfront
+  - name: Zoox
+    careers_url: https://jobs.lever.co/zoox
+
+  # --- Ashby (73) ---
+  - name: 1Password
+    careers_url: https://jobs.ashbyhq.com/1password
+  - name: Abridge
+    careers_url: https://jobs.ashbyhq.com/Abridge
+  - name: Airbyte
+    careers_url: https://jobs.ashbyhq.com/airbyte
+  - name: Alchemy
+    careers_url: https://jobs.ashbyhq.com/alchemy
+  - name: Ambience Healthcare
+    careers_url: https://jobs.ashbyhq.com/ambiencehealthcare
+  - name: Amplitude
+    careers_url: https://jobs.ashbyhq.com/amplitude
+  - name: Anyscale
+    careers_url: https://jobs.ashbyhq.com/anyscale
+  - name: Ashby
+    careers_url: https://jobs.ashbyhq.com/ashby
+  - name: Attio
+    careers_url: https://jobs.ashbyhq.com/attio
+  - name: Baseten
+    careers_url: https://jobs.ashbyhq.com/baseten
+  - name: Benchling
+    careers_url: https://jobs.ashbyhq.com/benchling
+  - name: Bumble
+    careers_url: https://jobs.ashbyhq.com/bumbleinc
+  - name: Cerebras
+    careers_url: https://jobs.ashbyhq.com/cerebras
+  - name: Character.AI
+    careers_url: https://jobs.ashbyhq.com/character
+  - name: Clay
+    careers_url: https://jobs.ashbyhq.com/claylabs
+  - name: ClickHouse
+    careers_url: https://jobs.ashbyhq.com/clickhouse
+  - name: Cohere
+    careers_url: https://jobs.ashbyhq.com/cohere
+  - name: Crusoe
+    careers_url: https://jobs.ashbyhq.com/Crusoe
+  - name: Cursor (Anysphere)
+    careers_url: https://jobs.ashbyhq.com/cursor
+  - name: Decagon
+    careers_url: https://jobs.ashbyhq.com/decagon
+  - name: Deepgram
+    careers_url: https://jobs.ashbyhq.com/deepgram
+  - name: Docker
+    careers_url: https://jobs.ashbyhq.com/docker
+  - name: Drata
+    careers_url: https://jobs.ashbyhq.com/drata
+  - name: ElevenLabs
+    careers_url: https://jobs.ashbyhq.com/elevenlabs
+  - name: Gamma
+    careers_url: https://jobs.ashbyhq.com/gamma
+  - name: Harvey
+    careers_url: https://jobs.ashbyhq.com/harvey
+  - name: Headway
+    careers_url: https://jobs.ashbyhq.com/headway
+  - name: Hebbia
+    careers_url: https://jobs.ashbyhq.com/hebbia-ai
+  - name: Hex
+    careers_url: https://jobs.ashbyhq.com/hex
+  - name: "Hims & Hers"
+    careers_url: https://jobs.ashbyhq.com/hims-and-hers
+  - name: Ironclad
+    careers_url: https://jobs.ashbyhq.com/ironcladhq
+  - name: Kraken
+    careers_url: https://jobs.ashbyhq.com/kraken.com
+  - name: Lambda
+    careers_url: https://jobs.ashbyhq.com/lambda
+  - name: LangChain
+    careers_url: https://jobs.ashbyhq.com/langchain
+  - name: Linear
+    careers_url: https://jobs.ashbyhq.com/Linear
+  - name: Marqeta
+    careers_url: https://jobs.ashbyhq.com/marqeta-inc
+  - name: Mercor
+    careers_url: https://jobs.ashbyhq.com/mercor
+  - name: Mistral AI
+    careers_url: https://jobs.ashbyhq.com/mistral.ai
+  - name: Modal
+    careers_url: https://jobs.ashbyhq.com/modal
+  - name: Monte Carlo
+    careers_url: https://jobs.ashbyhq.com/montecarlodata
+  - name: n8n
+    careers_url: https://jobs.ashbyhq.com/n8n
+  - name: Neon
+    careers_url: https://jobs.ashbyhq.com/neon
+  - name: NerdWallet
+    careers_url: https://jobs.ashbyhq.com/nerdwallet
+  - name: Notion
+    careers_url: https://jobs.ashbyhq.com/notion
+  - name: OpenAI
+    careers_url: https://jobs.ashbyhq.com/openai
+  - name: Perplexity
+    careers_url: https://jobs.ashbyhq.com/perplexity
+  - name: Physical Intelligence
+    careers_url: https://jobs.ashbyhq.com/physicalintelligence
+  - name: Pinecone
+    careers_url: https://jobs.ashbyhq.com/pinecone
+  - name: Plaid
+    careers_url: https://jobs.ashbyhq.com/plaid
+  - name: Poshmark
+    careers_url: https://jobs.ashbyhq.com/poshmark
+  - name: PostHog
+    careers_url: https://jobs.ashbyhq.com/posthog
+  - name: Quora
+    careers_url: https://jobs.ashbyhq.com/Quora
+  - name: Railway
+    careers_url: https://jobs.ashbyhq.com/railway
+  - name: Ramp
+    careers_url: https://jobs.ashbyhq.com/ramp
+  - name: Redis
+    careers_url: https://jobs.ashbyhq.com/Redis
+  - name: Render
+    careers_url: https://jobs.ashbyhq.com/render
+  - name: Replit
+    careers_url: https://jobs.ashbyhq.com/replit
+  - name: Runway
+    careers_url: https://jobs.ashbyhq.com/runway
+  - name: Semgrep
+    careers_url: https://jobs.ashbyhq.com/semgrep
+  - name: Sentry
+    careers_url: https://jobs.ashbyhq.com/sentry
+  - name: Sierra
+    careers_url: https://jobs.ashbyhq.com/Sierra
+  - name: Snowflake
+    careers_url: https://jobs.ashbyhq.com/snowflake
+  - name: Snyk
+    careers_url: https://jobs.ashbyhq.com/Snyk
+  - name: Socket
+    careers_url: https://jobs.ashbyhq.com/socket
+  - name: Suno
+    careers_url: https://jobs.ashbyhq.com/suno
+  - name: Supabase
+    careers_url: https://jobs.ashbyhq.com/supabase
+  - name: Temporal
+    careers_url: https://jobs.ashbyhq.com/temporal
+  - name: Thumbtack
+    careers_url: https://jobs.ashbyhq.com/thumbtack
+  - name: Vanta
+    careers_url: https://jobs.ashbyhq.com/vanta
+  - name: Watershed
+    careers_url: https://jobs.ashbyhq.com/watershed
+  - name: WHOOP
+    careers_url: https://jobs.ashbyhq.com/whoop
+  - name: Writer
+    careers_url: https://jobs.ashbyhq.com/writer
+  - name: Zapier
+    careers_url: https://jobs.ashbyhq.com/zapier
+
+  # --- SmartRecruiters (7) ---
+  - name: Canva
+    careers_url: https://jobs.smartrecruiters.com/canva
+  - name: Experian
+    careers_url: https://jobs.smartrecruiters.com/experian
+  - name: Freshworks
+    careers_url: https://jobs.smartrecruiters.com/freshworks
+  - name: Nielsen
+    careers_url: https://jobs.smartrecruiters.com/TheNielsenCompany
+  - name: ServiceNow
+    careers_url: https://jobs.smartrecruiters.com/ServiceNow
+  - name: Ubisoft
+    careers_url: https://jobs.smartrecruiters.com/Ubisoft2
+  - name: Western Digital
+    careers_url: https://jobs.smartrecruiters.com/westerndigital
+
+  # --- Workday ---
+  - name: Guidewire
+    careers_url: https://wd5.myworkdaysite.com/recruiting/guidewire/external
+  # These large Workday tenants answered the scanner (Node fetch) with a Cloudflare bot challenge
+  # (HTTP 429, cf-mitigated: challenge) on 2026-11-18, so they are off. The scanner does not try to
+  # get past bot checks. Many are covered by their career-site front end (last section) or by
+  # discovery.target_companies (LinkedIn/Indeed searches), routed to ats=workday when the apply link
+  # points at myworkdayjobs.com. Set enabled: true to retry one.
+  - name: Adobe
+    careers_url: https://adobe.wd5.myworkdayjobs.com/external_experienced
+    enabled: false
+  - name: Intel
+    careers_url: https://intel.wd1.myworkdayjobs.com/External
+    enabled: false
+  - name: Dell Technologies
+    careers_url: https://dell.wd1.myworkdayjobs.com/External
+    enabled: false
+  - name: PayPal
+    careers_url: https://paypal.wd1.myworkdayjobs.com/jobs
+    enabled: false
+  - name: Workday
+    careers_url: https://workday.wd5.myworkdayjobs.com/Workday
+    enabled: false
+  - name: Mastercard
+    careers_url: https://mastercard.wd1.myworkdayjobs.com/CorporateCareers
+    enabled: false
+  - name: Capital One
+    careers_url: https://capitalone.wd12.myworkdayjobs.com/Capital_One
+    enabled: false
+  - name: Walmart
+    careers_url: https://walmart.wd5.myworkdayjobs.com/WalmartExternal
+    enabled: false
+  - name: CrowdStrike
+    careers_url: https://crowdstrike.wd5.myworkdayjobs.com/crowdstrikecareers
+    enabled: false
+  - name: Autodesk
+    careers_url: https://autodesk.wd1.myworkdayjobs.com/Ext
+    enabled: false
+  - name: Qualcomm
+    careers_url: https://qualcomm.wd5.myworkdayjobs.com/External
+    enabled: false
+  - name: AMD
+    careers_url: https://amd.wd1.myworkdayjobs.com/External
+    enabled: false
+  - name: eBay
+    careers_url: https://ebay.wd5.myworkdayjobs.com/apply
+    enabled: false
+  - name: Salesforce
+    careers_url: https://salesforce.wd12.myworkdayjobs.com/External_Career_Site
+    enabled: false
+  - name: NVIDIA
+    careers_url: https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite
+    enabled: false
+  - name: Cisco
+    careers_url: https://cisco.wd5.myworkdayjobs.com/Cisco_Careers
+    enabled: false
+  - name: Intuit
+    careers_url: https://intuit.wd1.myworkdayjobs.com/IntuitCareers
+    enabled: false
+  - name: Palo Alto Networks
+    careers_url: https://paloaltonetworks.wd5.myworkdayjobs.com/External
+    enabled: false
+  - name: Red Hat
+    careers_url: https://redhat.wd5.myworkdayjobs.com/jobs
+    enabled: false
+  - name: Snap
+    careers_url: https://snapchat.wd1.myworkdayjobs.com/snap
+    enabled: false
+
+  # --- Workable (1) ---
+  - name: Hugging Face
+    careers_url: https://apply.workable.com/huggingface
+
+  # --- Rippling (1) ---
+  - name: Rippling
+    careers_url: https://ats.rippling.com/rippling/jobs
+
+  # --- Company career sites ---
+  # Large employers whose Workday board blocks scripted reads, and big tech on their own systems, read
+  # through their public career-site front end (checked live 2026-11-18). Posting dates per source:
+  #   exact: Microsoft (Eightfold), Apple   |   day: other Eightfold sites, Phenom, Oracle Cloud, Amazon, IBM
+  #   none:  Radancy, Jibe, Google (judged by when the scanner first saw them, after the baseline)
+  # Newest-first sources (eightfold with sort_by timestamp, oraclecloud, apple sort newest, amazon, google,
+  # ibm sort newest) read only their first max_pages pages per poll. The others (phenom, radancy, jibeapply)
+  # walk the whole board, so the big ones poll every 20 minutes.
+  # apple / google queries and the amazon keyword default to search.titles (one amazon search per title).
+  # No readable front end (use discovery.target_companies in config/search.yaml for these): Walmart (no
+  # answer), Wells Fargo and SAP (Cloudflare bot challenge), Salesforce, Intel, Target, Red Hat, CrowdStrike,
+  # Snap, Visa, Accenture (custom sites, or Workday only). Netflix and NetApp run Eightfold but their boards
+  # do not sort by date, so a poll would walk 35-45 pages of 10.
+  - name: Microsoft
+    careers_url: https://microsoft.eightfold.ai/careers?domain=microsoft.com
+    eightfold: {sort_by: timestamp}
+    max_pages: 3
+  - name: NVIDIA
+    careers_url: https://nvidia.eightfold.ai/careers?domain=nvidia.com
+    eightfold: {sort_by: timestamp}
+    max_pages: 5
+  - name: PayPal
+    careers_url: https://paypal.eightfold.ai/careers?domain=paypal.com
+    eightfold: {sort_by: timestamp}
+    max_pages: 3
+  - name: Qualcomm
+    careers_url: https://qualcomm.eightfold.ai/careers?domain=qualcomm.com
+    eightfold: {sort_by: timestamp}
+    max_pages: 5
+  - name: Micron
+    careers_url: https://micron.eightfold.ai/careers?domain=micron.com
+    eightfold: {sort_by: timestamp}
+    max_pages: 5
+  - name: Autodesk
+    careers_url: https://autodesk.eightfold.ai/careers?domain=autodesk.com
+    eightfold: {sort_by: timestamp}
+    max_pages: 3
+  - name: Adobe
+    provider: phenom
+    careers_url: https://careers.adobe.com
+    phenom: {lang: en_us, country: us, urlPrefix: us/en}
+  - name: Mastercard
+    provider: phenom
+    careers_url: https://careers.mastercard.com
+    phenom: {lang: en_us, country: us, urlPrefix: us/en}
+  - name: eBay
+    provider: phenom
+    careers_url: https://jobs.ebayinc.com
+    phenom: {lang: en_us, country: us, urlPrefix: us/en}
+  - name: Cisco
+    provider: phenom
+    careers_url: https://careers.cisco.com
+    phenom: {urlPrefix: global/en}
+    min_interval_minutes: 20
+  - name: Capital One
+    provider: radancy
+    careers_url: https://www.capitalonecareers.com/search-jobs
+    min_interval_minutes: 20
+  - name: Intuit
+    provider: radancy
+    careers_url: https://jobs.intuit.com/search-jobs
+  - name: Palo Alto Networks
+    provider: radancy
+    careers_url: https://jobs.paloaltonetworks.com/en/search-jobs
+    min_interval_minutes: 20
+  - name: AMD
+    provider: jibeapply
+    careers_url: https://careers.amd.com/careers-home/jobs
+    api: https://careers.amd.com/api/jobs
+    page_size: 100
+    max_pages: 20
+    min_interval_minutes: 20
+  - name: Oracle
+    careers_url: https://eeho.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/jobsearch/jobs
+    max_pages: 1
+  - name: JPMorgan Chase
+    careers_url: https://jpmc.fa.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1001/jobs
+    max_pages: 1
+  - name: Dell Technologies
+    careers_url: https://iawmqy.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/careers/jobs
+    max_pages: 1
+  - name: Apple
+    careers_url: https://jobs.apple.com/en-us/search
+    apple: {sort: newest}
+    max_pages: 2
+  - name: Amazon
+    careers_url: https://www.amazon.jobs/en/search
+    amazon: {loc_query: United States}
+    max_pages: 1
+  - name: Google
+    careers_url: https://www.google.com/about/careers/applications/jobs/results/
+    google: {location: United States}
+    max_pages: 2
+  - name: IBM
+    provider: ibm
+    careers_url: https://www.ibm.com/careers/search
+    ibm: {country: United States, sort: newest}
+    max_pages: 2

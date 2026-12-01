@@ -1,0 +1,10 @@
+{
+  "name": "job-autopilot",
+  "private": true,
+  "description": "Node side of job-autopilot: Playwright MCP for the apply agent, career-ops scanners",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "@playwright/mcp": "0.0.84"
+  }
+}

@@ -1,0 +1,28 @@
+# Personal data: never commit.
+# config/ holds your profile, resume, answers, search settings and company list. Only the templates are tracked.
+config/*
+!config/*.example.yaml
+!config/*.example.yml
+data/
+*.pdf
+*.bak
+.env
+.local/
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Node
+node_modules/
+
+# Editors and OS
+.DS_Store
+.idea/
+.vscode/
+
+# Claude Code: per-user settings stay local; the shared setup skill is tracked.
+.claude/*
+!.claude/skills/

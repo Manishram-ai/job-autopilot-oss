@@ -1,0 +1,63 @@
+# Copy to config/profile.yaml and fill in. This file is git-ignored.
+# Everything the apply agent types into forms comes from here, config/answers.yaml, or your tailored documents.
+
+personal:
+  first_name: Jane
+  last_name: Doe
+  preferred_name: ""
+  email: jane@example.com
+  phone: "+1 555 555 0100"
+  address: ""
+  city: New York
+  state: NY
+  postal_code: "10001"
+  country: United States
+  linkedin_url: https://www.linkedin.com/in/janedoe
+  github_url: https://github.com/janedoe
+  portfolio_url: ""
+
+work_authorization:
+  # Answer for the country you are applying in.
+  authorized_to_work: true
+  requires_sponsorship_now: false
+  requires_sponsorship_future: false
+  citizenship: ""
+  visa_status: ""
+
+preferences:
+  # Typed into "desired salary" fields. Leave empty to have the agent skip optional salary fields
+  # and send required ones to your needs-you list.
+  desired_salary: ""
+  notice_period: "2 weeks"
+  earliest_start: "2 weeks after offer"
+  willing_to_relocate: true
+  travel_percent_ok: 25
+  work_modes: [remote, hybrid, onsite]
+
+# Voluntary self-identification. "Decline" picks the decline/prefer-not-to-say option.
+eeo:
+  gender: Decline
+  race_ethnicity: Decline
+  hispanic_latino: Decline
+  veteran_status: Decline
+  disability_status: Decline
+  sexual_orientation: Decline
+  pronouns: ""
+
+# Account creation (Workday, iCIMS, Taleo ...). A random password per site is generated and stored
+# in macOS Keychain under the service "job-autopilot".
+accounts:
+  email: jane@example.com
+
+# Reading verification codes. Gmail: create an App Password and store it with
+#   ap secret set imap-password
+# Read-only: the tool never sends mail.
+email_imap:
+  host: imap.gmail.com
+  user: jane@example.com
+
+documents:
+  # Optional: a few paragraphs you wrote, used to match your voice in cover letters.
+  writing_sample: config/writing_sample.md
+  # Optional: a PDF to upload on LinkedIn Easy Apply instead of the one rendered from config/resume.yaml.
+  resume_pdf: ""
