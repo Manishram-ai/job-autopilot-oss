@@ -161,3 +161,22 @@ def test_scheduled_run_logs_to_file_and_hides_console_windows(tmp_path, monkeypa
     assert e.value.code == 0
     assert got["args"] == ["tick", "--stage", "apply"]
     assert "cycle ran" in log.read_text()
+
+
+def test_npm_cmd_shim_runs_its_script_with_node(windows, tmp_path, monkeypatch):
+    """npm's codex.cmd / claude.cmd would let cmd.exe re-parse prompts and -c overrides; run the JS directly."""
+    bin_dir = tmp_path / "npm"
+    script = bin_dir / "node_modules" / "@openai" / "codex" / "bin" / "codex.js"
+    script.parent.mkdir(parents=True)
+    script.write_text("")
+    shim = bin_dir / "codex.cmd"
+    shim.write_text('@ECHO off\r\nGOTO start\r\n:find_dp0\r\nSET dp0=%~dp0\r\nEXIT /b\r\n:start\r\n'
+                    'endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  '
+                    '"%dp0%\\node_modules\\@openai\\codex\\bin\\codex.js" %*\r\n')
+    monkeypatch.setattr(osutil.shutil, "which", lambda name: "C:/node/node.exe" if name == "node" else None)
+    assert osutil.cli_command(str(shim)) == ["C:/node/node.exe", str(script)]
+    assert osutil.cli_command("C:/Users/me/.local/bin/claude.exe") == ["C:/Users/me/.local/bin/claude.exe"]
+
+
+def test_non_windows_cli_is_started_as_is(tmp_path):
+    assert osutil.cli_command("/opt/homebrew/bin/codex") == ["/opt/homebrew/bin/codex"]

@@ -283,7 +283,9 @@ class Ingestor:
         elif name == "ai_usage_limited":
             self.usage_limited = str(ev.get("detail") or "Claude Code usage limit")
         elif name == "ai_not_logged_in":
-            add_needs_user_once(self.conn, "claude_login", "Claude Code CLI is not signed in. Run: claude auth login")
+            from .. import llm
+
+            add_needs_user_once(self.conn, "claude_login", f"{llm.engine_label()} CLI is not signed in. Run: {llm.login_hint()}")
         elif name in ("chrome_failed", "config_invalid", "resume_missing"):
             detail = f"{name}: {ev.get('error') or ev.get('path') or ''} {ev.get('hint') or ''}".strip()
             self.errors.append(detail)

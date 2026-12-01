@@ -1,5 +1,18 @@
 # Copy to config/search.yaml and edit. `ap init` does this for you.
 
+llm:
+  # Which AI CLI does the work, on your own plan (no API key):
+  #   claude  Claude Code on a Claude plan       sign in: claude auth login
+  #   codex   OpenAI Codex CLI on a ChatGPT plan  sign in: codex login
+  engine: claude
+  # Codex only: the model behind each alias used below (scoring.model, apply.model, ...). Empty = Codex's default
+  # model. haiku / sonnet / opus also set Codex's reasoning effort to low / medium / high. `codex debug models`
+  # lists the models your plan has. You can also put a Codex model name straight into scoring.model etc.
+  codex_models:
+    haiku: ""
+    sonnet: ""
+    opus: ""
+
 search:
   # Search terms sent to LinkedIn / Indeed / ZipRecruiter, and used to pre-filter ATS postings.
   titles:

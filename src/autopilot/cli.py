@@ -21,7 +21,7 @@ from . import db
 from .config import CONFIG_DIR, ROOT, data_path, ensure_config_files, settings
 from .osutil import IS_MAC, IS_WINDOWS, chrome_path, open_path, try_lock
 
-app = typer.Typer(no_args_is_help=True, add_completion=False, help="Job search autopilot run by Claude Code.")
+app = typer.Typer(no_args_is_help=True, add_completion=False, help="Job search autopilot run by Claude Code or Codex.")
 needs_app = typer.Typer(help="Things the autopilot could not finish without you.")
 claims_app = typer.Typer(help="Approve or reject numbers the tailoring step introduced.")
 secret_app = typer.Typer(help="Store secrets in macOS Keychain or Windows Credential Manager.")
@@ -51,9 +51,12 @@ def _ago(ms: int | None) -> str:
 # ------------------------------------------------------------------ setup
 
 @app.command()
-def init(resume: Optional[Path] = typer.Option(None, help="Your current resume (PDF, DOCX, MD or TXT) to convert into config/resume.yaml.")):
+def init(resume: Optional[Path] = typer.Option(None, help="Your current resume (PDF, DOCX, MD or TXT) to convert into config/resume.yaml."),
+         engine: Optional[str] = typer.Option(None, help="AI engine for everything, including this import: claude or codex.")):
     """Create your config files from the examples and (optionally) import your resume."""
     created = ensure_config_files()
+    if engine:
+        _set_engine(engine)
     portals = CONFIG_DIR / "portals.yml"
     if not portals.exists() and (CONFIG_DIR / "portals.example.yml").exists():
         shutil.copyfile(CONFIG_DIR / "portals.example.yml", portals)
@@ -68,6 +71,26 @@ def init(resume: Optional[Path] = typer.Option(None, help="Your current resume (
     console.print("Next: edit config/profile.yaml, config/search.yaml and config/resume.yaml, then run [bold]ap doctor[/bold].")
 
 
+def _set_engine(engine: str) -> None:
+    """Write llm.engine into config/search.yaml, keeping its comments."""
+    import re
+
+    from .llm import ENGINES
+
+    engine = engine.strip().lower()
+    if engine not in ENGINES:
+        console.print(f"[red]Unknown engine {engine!r}: use {' or '.join(ENGINES)}.[/red]")
+        raise typer.Exit(1)
+    path = CONFIG_DIR / "search.yaml"
+    text = path.read_text(encoding="utf-8")
+    if re.search(r"(?m)^llm:\s*$", text):
+        text = re.sub(r"(?m)^(llm:\s*\n(?:[ \t]*#.*\n)*?[ \t]+engine:[ \t]*)\S+", lambda m: m.group(1) + engine, text, count=1)
+    else:
+        text = f"llm:\n  engine: {engine}\n\n" + text
+    path.write_text(text, encoding="utf-8")
+    console.print(f"AI engine: [bold]{engine}[/bold] (config/search.yaml -> llm.engine)")
+
+
 @app.command()
 def doctor():
     """Check that everything the autopilot needs is installed and configured."""
@@ -76,7 +99,16 @@ def doctor():
 
     s = settings()
     checks: list[tuple[str, bool, str]] = []
-    checks.append(("Claude Code CLI signed in", auth_ok(), "run: claude auth login"))
+    from .llm import engine_label, login_hint
+
+    checks.append((f"{engine_label()} CLI signed in", auth_ok(), f"run: {login_hint()}"))
+    if engine_label() == "Codex":
+        from .llm import CODEX_TESTED_VERSION, codex_version
+
+        ver = codex_version() or "not found"
+        checks.append((f"Codex CLI version {ver}", ver.startswith(CODEX_TESTED_VERSION),
+                       f"tested with {CODEX_TESTED_VERSION}.x; other versions may reject a lockdown setting "
+                       "(calls then fail loudly, never run unlocked)"))
     checks.append(("Node.js 20+", _node_ok(), "install Node 20+ (career page scanners)"))
     checks.append(("macOS or Windows", IS_MAC or IS_WINDOWS, "this OS is not supported (no secret store or scheduler)"))
     checks.append(("Google Chrome", chrome_path() is not None, "install Google Chrome"))
@@ -170,7 +202,7 @@ def add(url: str = typer.Argument(..., help="Job posting link (company careers p
 
 @app.command()
 def score(limit: int = typer.Option(25, help="Max jobs to score this run.")):
-    """Score fresh candidate jobs against your resume with Claude."""
+    """Score fresh candidate jobs against your resume with the AI engine (Claude Code or Codex)."""
     from .tailor import score_candidates
 
     console.print(score_candidates(_conn(), limit=limit))
@@ -319,7 +351,8 @@ def tick(stage: str = typer.Option("all", help="discover | pipeline (score+tailo
                 db.kv_set(conn, "llm_backoff_until", str(time.time() + 60 * 60))
                 db.log_event(conn, "not_logged_in", str(e)[:300])
                 from .notify import notify
-                notify("needs_you", "Claude Code signed out", "Run: claude auth login")
+                from .llm import engine_label, login_hint
+                notify("needs_you", f"{engine_label()} signed out", f"Run: {login_hint()}")
 
 
 @app.command()

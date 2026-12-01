@@ -1,6 +1,6 @@
 # job-autopilot
 
-A job-search autopilot that runs on your **Claude Code plan** (no API key). It finds postings minutes after they go
+A job-search autopilot that runs on your own **Claude Code** or **OpenAI Codex** plan (no API key). It finds postings minutes after they go
 up, scores them against your resume, writes a tailored resume and cover letter for the good ones, and fills and
 sends the application in its own Chrome.
 
@@ -23,8 +23,12 @@ sends the application in its own Chrome.
 ## Requirements
 
 - **macOS** or **Windows 10/11** (Windows support is new: please open an issue if something breaks).
-- Google Chrome, Node 20+, [uv](https://docs.astral.sh/uv/), and the [Claude Code](https://claude.com/claude-code)
-  CLI signed in to a plan with enough usage. On Windows, Claude Code also needs Git for Windows.
+- Google Chrome, Node 20+ and [uv](https://docs.astral.sh/uv/).
+- One AI engine, signed in to a plan with enough usage:
+  - [Claude Code](https://claude.com/claude-code) on a Claude Pro / Max plan (`claude auth login`). On Windows it also
+    needs Git for Windows.
+  - [OpenAI Codex CLI](https://github.com/openai/codex) on a ChatGPT plan (`npm install -g @openai/codex`, then
+    `codex login`). Tested with Codex 0.147.
 
 A form takes the agent 3 to 25 minutes; expect a few dozen applications a day before your plan's limit pauses it.
 
@@ -42,24 +46,25 @@ A form takes the agent 3 to 25 minutes; expect a few dozen applications a day be
 ```bash
 git clone https://github.com/Manishram-ai/job-autopilot-oss.git
 cd job-autopilot-oss
-claude
+claude        # or: codex
 ```
 
-Then say **"set me up"** (or run `/onboard`). The agent installs dependencies, imports your resume, asks you about
+Then say **"set me up"** (or run `/onboard` in Claude Code, `$onboard` in Codex). The agent installs dependencies, imports your resume, asks you about
 your contact details, work authorization, the roles you want and your answers to common questions, writes your
 `config/` files, has you store your passwords in Keychain yourself, runs the checks and does one dry-run
 application with you. Auto-apply stays off until you turn it on.
 
-Other agents (Codex, Cursor, ...) pick up the same steps from [AGENTS.md](AGENTS.md), which points them to
-[.claude/skills/onboard/SKILL.md](.claude/skills/onboard/SKILL.md).
+The steps live in one file, [.agents/skills/onboard/SKILL.md](.agents/skills/onboard/SKILL.md), which Codex reads
+directly and Claude Code reaches through `.claude/skills/onboard/`. Other agents (Cursor, ...) find it through
+[AGENTS.md](AGENTS.md). The agent that runs the setup and the engine that runs the autopilot are separate choices.
 
 ## Set up by hand
 
 ```bash
 uv sync
 npm install
-claude auth login
-uv run ap init --resume ~/path/to/your-resume.pdf
+claude auth login                       # or: codex login
+uv run ap init --engine claude --resume ~/path/to/your-resume.pdf     # or --engine codex
 ```
 
 Then edit:
@@ -68,7 +73,7 @@ Then edit:
 |---|---|
 | `config/profile.yaml` | contact details, work authorization, salary, EEO answers (default Decline), IMAP account |
 | `config/resume.yaml` | your master resume (check the import: tailoring never changes companies, titles or dates) |
-| `config/search.yaml` | titles, locations, freshness window, score threshold, daily caps, channels |
+| `config/search.yaml` | AI engine (`llm.engine`), titles, locations, freshness window, score threshold, daily caps, channels |
 | `config/answers.yaml` | your answers to common application questions |
 | `config/portals.yml` | the company career pages to scan |
 
@@ -113,8 +118,8 @@ never sends) until you set `apply.dry_run: false`.
   ledger, tailored documents and screenshots never leave your machine through git.
 - Passwords and tokens are in macOS Keychain under `job-autopilot` / `job-autopilot-secret`, or in Windows
   Credential Manager as `job-autopilot:<name>` / `job-autopilot-secret:<name>`.
-- Your resume and job descriptions are sent to Claude through your own Claude Code CLI; your answers are typed into
-  employer sites. Nothing else is sent anywhere.
+- Your resume and job descriptions are sent to Anthropic or OpenAI through your own Claude Code or Codex CLI; your
+  answers are typed into employer sites. Nothing else is sent anywhere.
 
 ## Safety and limits
 
@@ -129,7 +134,9 @@ never sends) until you set `apply.dry_run: false`.
   system, so the right site guide is used.
 - **No CAPTCHA solving**: puzzles go to `ap needs list`, and `ap needs open <id>` shows you the page to solve.
 - **Prompt injection**: the agent only has browser tools plus a few helper tools (read-only email, account
-  bookkeeping, answer log). It cannot run commands, read files beyond the upload folder, or send email.
+  bookkeeping, answer log). It cannot run commands, read files beyond the upload folder, or send email. On Codex the
+  same holds: shell, web search, file edits and every other built-in tool are switched off, the sandbox is
+  read-only, and `--strict-config` makes a call fail rather than run with a setting a newer Codex no longer knows.
 
 ## Known gaps
 
@@ -141,6 +148,10 @@ never sends) until you set `apply.dry_run: false`.
   bot check. Workday jobs still arrive through LinkedIn, Indeed and company lists, and are applied to on Workday.
 - **LinkedIn jobs without Easy Apply** stay on LinkedIn unless `discovery.linkedin_job_pages` is on (rate limited).
 - The optional `bot` LinkedIn engine uploads your base resume; the default `agent` engine uploads the tailored one.
+- **Codex** is newer here than Claude Code. On Codex 0.147 the form-filling agent passed the fake-job-site tests
+  (fill a Greenhouse-style form; get rejected, resume the session, fix the field and send), but most real-site
+  experience is on Claude. Codex has no `--append-system-prompt`, so the instructions are sent at
+  the top of the prompt.
 - **Windows** is tested by simulating it on macOS, not yet on a real Windows machine. Start with `ap doctor`, a dry
   run and `ap schedule install`, and report what breaks. The `bot` LinkedIn engine is untested on Windows.
 
@@ -148,7 +159,7 @@ never sends) until you set `apply.dry_run: false`.
 
 ```bash
 uv run pytest                              # offline: no network, no LLM
-uv run python scripts/e2e_mock.py          # the real agent on a local fake job site (uses your Claude plan)
+uv run python scripts/e2e_mock.py          # the real agent on a local fake job site (uses your plan)
 ```
 
 ## Credits

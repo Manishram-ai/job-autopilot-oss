@@ -7,6 +7,7 @@ Linux mostly works through the POSIX branches but is not a supported target (no 
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -100,6 +101,24 @@ def node_bin(root: Path, name: str) -> Path:
     """An npm-installed command in node_modules/.bin (`name.cmd` on Windows)."""
     base = root / "node_modules" / ".bin"
     return base / f"{name}.cmd" if IS_WINDOWS else base / name
+
+
+def cli_command(path: str) -> list[str]:
+    """How to start a CLI found on PATH (claude, codex). On Windows an npm `.cmd` shim becomes `node <script>`:
+    cmd.exe re-parses a batch file's arguments and mangles the quotes, newlines and parentheses in prompts and
+    `-c key=value` overrides. Anything else (a native .exe, macOS) is started as is."""
+    if IS_WINDOWS and path.lower().endswith((".cmd", ".bat")):
+        try:
+            shim = Path(path).read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return [path]
+        m = re.search(r'"%~?dp0%\\?([^"%]+?\.[cm]?js)"', shim)
+        node = shutil.which("node")
+        if m and node:
+            script = Path(path).parent.joinpath(*re.split(r"[\\/]", m.group(1)))
+            if script.exists():
+                return [node, str(script)]
+    return [path]
 
 
 def mcp_command(executable: Path | str, args: list[str]) -> tuple[str, list[str]]:

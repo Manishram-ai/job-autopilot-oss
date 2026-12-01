@@ -15,6 +15,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from . import db
+from .llm import engine_label
 from .config import data_path, settings
 
 # When all of these hold for 3 days in a row, the report says it is safe to raise the daily cap.
@@ -159,7 +160,7 @@ def render(s: dict, goal: int, raise_check: tuple[bool, str]) -> str:
         f"- Needs you (today): {s['needs_you'] or 'none'}  open now: {s['open_needs_you']}",
         f"- Failures by channel: {s['failed_by_channel'] or 'none'}",
         f"- Top dealbreakers when scoring: {s['dealbreakers'] or 'none'}",
-        f"- Claude usage: {s['claude']['calls']} calls {s['claude']['by_kind']} "
+        f"- {engine_label()} usage: {s['claude']['calls']} calls {s['claude']['by_kind']} "
         f"(API-equivalent ${s['claude']['api_equivalent_usd']}; on your subscription this is quota, not money). "
         f"Usage-limit pauses: {s['usage_limited']}",
         "",

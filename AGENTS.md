@@ -1,20 +1,20 @@
 # job-autopilot: notes for coding agents
 
 Job-search autopilot: discover fresh postings, score them against the user's resume, tailor a resume and cover
-letter, and fill and send applications. All model calls go through the user's Claude Code plan with headless
-`claude -p` (no API key). Python 3.12 (uv) + Node 20+. macOS and Windows; every OS difference lives in
+letter, and fill and send applications. All model calls go through the user's own plan, no API key: Claude Code
+(`claude -p`) or OpenAI Codex (`codex exec`), picked with `llm.engine` in `config/search.yaml`. Python 3.12 (uv) + Node 20+. macOS and Windows; every OS difference lives in
 `src/autopilot/osutil.py` and `src/autopilot/secrets.py`.
 
 ## First run
 
 If `config/profile.yaml` does not exist, this is a fresh clone and nobody has set it up yet. Before other work,
-tell the user and offer to set it up by following `.claude/skills/onboard/SKILL.md` step by step (in Claude Code
-that is the `onboard` skill, `/onboard`). The same applies when `uv run ap doctor` shows red rows.
+tell the user and offer to set it up by following `.agents/skills/onboard/SKILL.md` step by step (the `onboard`
+skill: `/onboard` in Claude Code, `$onboard` in Codex). The same applies when `uv run ap doctor` shows red rows.
 
 ## Layout
 - `src/autopilot/cli.py`: the `ap` command (init, doctor, discover, add, score, tailor, apply, linkedin, login, tick, run, status, jobs, report, tracker, needs, claims, secret, schedule)
 - `src/autopilot/db.py`: SQLite ledger in `data/autopilot.db`; the job status flow is documented at the top
-- `src/autopilot/llm.py`: the only place that calls `claude -p` (isolated cwd, no user/project settings, JSON schema output)
+- `src/autopilot/llm.py`: the only place that calls an AI CLI. `run_claude` dispatches to `claude -p` or `codex exec`; both run in an empty cwd with user/project settings ignored, JSON-schema output, and no built-in tools (the form agent gets only its MCP servers). Codex runs with `CODEX_LOCKDOWN` and `--strict-config`
 - `src/autopilot/discovery/`: career-page scanners (vendored career-ops providers via `scripts/scan_ats.mjs`), JobSpy boards, the SimplifyJobs new-grad list, prefilter and baseline
 - `src/autopilot/tailor/`: scoring, bold tailoring with locked fields and a claims ledger, PDF rendering; prompts in `prompts/`
 - `src/autopilot/apply/`: form-filling agent: Chrome per worker over CDP, Playwright MCP (`node_modules/.bin/playwright-mcp`), per-ATS guides in `playbooks/`, code-side send and verify
@@ -35,6 +35,8 @@ that is the `onboard` skill, `/onboard`). The same applies when `uv run ap docto
   (`ap` re-runs itself in Python's UTF-8 mode on Windows).
 - No CAPTCHA solving services. Puzzles go to the needs-you queue.
 - Vendored code keeps its LICENSE and a NOTICE listing changes. Do not copy from applytwin (PolyForm Strict).
+- Never loosen the engine lockdown (`claude --tools ""` + `--strict-mcp-config`, `CODEX_LOCKDOWN`): the form agent
+  reads untrusted web pages.
 - Tests must not touch the user's live autopilot: no real Keychain / Credential Manager writes, no launchctl or
   schtasks, and never the worker Chrome ports (9310+). Stub `browser.ensure_chrome` / `close_chrome` and
   `watchdog._kickstart`. Windows paths are tested by faking Windows (`tests/test_windows.py`).

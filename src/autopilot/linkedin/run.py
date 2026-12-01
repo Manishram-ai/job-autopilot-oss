@@ -184,8 +184,8 @@ def run_linkedin(conn, dry_run: bool, limit: int, force: bool | None = None) -> 
         return {**out, "skipped": "LinkedIn not signed in yet (needs-you item added)"}
 
     if not llm.auth_ok():
-        add_needs_user_once(conn, "claude_login", "Claude Code CLI is not signed in. Run: claude auth login")
-        return {**out, "skipped": "Claude Code CLI not signed in (needs-you item added)"}
+        add_needs_user_once(conn, "claude_login", f"{llm.engine_label()} CLI is not signed in. Run: {llm.login_hint()}")
+        return {**out, "skipped": f"{llm.engine_label()} CLI not signed in (needs-you item added)"}
 
     resume, note = resolve_resume(s)
     if resume is None:
