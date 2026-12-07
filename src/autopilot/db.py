@@ -4,6 +4,7 @@ Job status flow:
   new -> filtered_out | candidate
   candidate -> low_score | matched           (score)
   matched -> tailored | tailor_failed        (tailor)
+  matched -> awaiting_claims -> tailored | matched   (tailoring.hold_unapproved_claims; `ap claims review`)
   tailored -> applying -> applied | needs_user | failed | unconfirmed | dry_run
 Jobs never leave `applied` or `unconfirmed`: a clicked-but-unconfirmed submit is never retried.
 """

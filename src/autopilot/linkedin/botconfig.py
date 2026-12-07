@@ -94,7 +94,9 @@ def build_bot_config(
 
     titles = [_s(t) for t in (search_cfg.get("titles") or []) if _s(t)]
     links_site = _s(personal.get("portfolio_url")) or _s(personal.get("github_url"))
-    requires_visa = bool(auth.get("requires_sponsorship_now")) or bool(auth.get("requires_sponsorship_future"))
+    from ..workauth import needs_sponsorship
+
+    requires_visa = needs_sponsorship({"work_authorization": auth})
 
     settings = {
         "close_tabs": True,

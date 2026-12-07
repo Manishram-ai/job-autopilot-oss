@@ -20,6 +20,7 @@ from datetime import date
 from typing import Any
 
 from .. import llm
+from ..workauth import never_answer_topics
 
 DECLINE_VALUES = {"", "decline", "declined", "prefer not to say", "prefer not to answer", "i prefer not to say",
                   "decline to answer", "decline to self identify", "decline to self-identify", "no answer"}
@@ -339,7 +340,8 @@ def build_context(profile: dict, answers: dict, resume: dict, model: str = "sonn
         },
         "eeo": profile.get("eeo") or {},
         "answers": bank,
-        "never_answer": [str(t) for t in (answers.get("never_answer") or []) if str(t or "").strip()],
+        "never_answer": [str(t) for t in never_answer_topics(profile, answers.get("never_answer") or [])
+                         if str(t or "").strip()],
         "resume_summary": resume_summary(resume),
     }
 

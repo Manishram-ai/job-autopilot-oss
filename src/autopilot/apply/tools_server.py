@@ -25,17 +25,40 @@ RUN_STARTED = float(os.environ.get("AP_RUN_STARTED") or time.time())
 HEADLESS_WORKER = int(os.environ["AP_WORKER"]) if os.environ.get("AP_WORKER", "").isdigit() else None
 
 
+def _mail_scope() -> tuple[list[str] | None, str]:
+    """(allowed sender domains or None for no restriction, employer name) for this application."""
+    from .mailbox import allowed_sender_domains
+
+    a = settings().section("apply")
+    if not a.get("restrict_email_senders", True):
+        return None, ""
+    urls = [TARGET_HOST]
+    company = ""
+    if JOB_ID:
+        job = db.get_job(db.connect(), JOB_ID)
+        if job:
+            urls += [job["url"] or "", job["apply_url"] or ""]
+            company = job["company"] or ""
+    return allowed_sender_domains([u for u in urls if u], a.get("email_allowed_senders") or []), company
+
+
 @server.tool()
 def wait_for_email(sender_hint: str, subject_hint: str = "", timeout_seconds: int = 180) -> dict:
     """Wait for a verification email that a site just sent and return its code and/or confirmation links.
 
     sender_hint: part of the sender address or name, e.g. "myworkday.com", "icims", or the company name.
     subject_hint: optional part of the subject, e.g. "verify".
-    Only mail received after this application started is considered. Read-only: nothing is sent or deleted.
+    Only mail received after this application started, from this job's sites, the employer or an applicant system,
+    is considered. Read-only: nothing is sent or deleted.
     """
     from .mailbox import wait_for_email as _wait
 
-    result = _wait(sender_hint, subject_hint, since_ts=RUN_STARTED - 60, timeout_seconds=timeout_seconds)
+    allowed, company = _mail_scope()
+    result = _wait(sender_hint, subject_hint, since_ts=RUN_STARTED - 60, timeout_seconds=timeout_seconds,
+                   allowed_domains=allowed, company_word=company)
+    if allowed is not None and not result.get("found"):
+        result["note"] = ("Only mail from this job's sites, the employer and applicant systems is read. "
+                          "If the code comes from somewhere else, finish with needs_user.")
     conn = db.connect()
     db.log_event(conn, "email_code", f"{sender_hint}: {'found' if result.get('found') else result.get('error')}", JOB_ID)
     return result

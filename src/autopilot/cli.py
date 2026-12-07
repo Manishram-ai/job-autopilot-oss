@@ -190,6 +190,10 @@ def add(url: str = typer.Argument(..., help="Job posting link (company careers p
     if not go:
         return
     r = tailor_matched(conn, job_id=jid)
+    if r.get("held"):
+        console.print("[yellow]Tailored, but the documents contain numbers you have not approved. Run "
+                      "[bold]ap claims review[/bold]; the application is sent once they are approved.[/yellow]")
+        return
     if not r.get("tailored"):
         console.print(f"[red]Tailoring failed:[/red] {r}")
         raise typer.Exit(1)
@@ -198,6 +202,39 @@ def add(url: str = typer.Argument(..., help="Job posting link (company careers p
     cfg = settings().section("apply")
     dry = (not submit) if submit is not None else bool(cfg.get("dry_run", True))
     console.print(run_apply(conn, job_id=jid, dry_run=dry, workers=1, limit=1))
+
+
+@app.command("add-list")
+def add_list(path: Path = typer.Argument(..., help="Text file with one posting link per line (# for comments)."),
+             tailor_now: bool = typer.Option(False, "--tailor", help="Also tailor the ones that score as matches.")):
+    """Add many postings you picked (for example from HiringCafe or Simplify): each is scored now; matches are
+    tailored by the next background cycle (or now with --tailor) and wait in the queue. Nothing is applied here."""
+    from .tailor import tailor_matched
+
+    urls = [ln.strip() for ln in path.read_text(encoding="utf-8").splitlines()
+            if ln.strip() and not ln.strip().startswith("#")]
+    conn = _conn()
+    started = db.now_ms()
+    added, skipped = 0, []
+    for u in urls:
+        host = urllib.parse.urlsplit(u).netloc.lower()
+        if not u.startswith("http"):
+            skipped.append((u, "not a link"))
+            continue
+        if "hiringcafe" in host or "hiring.cafe" in host:
+            skipped.append((u, "a HiringCafe page: copy the card's \"Job Posting\" link (the employer's site) instead"))
+            continue
+        try:
+            add(url=u, company=None, go=False, submit=None)
+            added += 1
+        except Exception as e:  # one bad page never stops the list
+            skipped.append((u, f"{type(e).__name__}: {str(e)[:120]}"))
+    if tailor_now:
+        for row in conn.execute("SELECT id FROM jobs WHERE status='matched' AND updated_at>=?", (started,)).fetchall():
+            console.print(tailor_matched(conn, job_id=row["id"]))
+    console.print(f"Added {added} posting(s).")
+    for u, why in skipped:
+        console.print(f"[yellow]skipped[/yellow] {u}: {why}")
 
 
 @app.command()
@@ -333,6 +370,8 @@ def tick(stage: str = typer.Option("all", help="discover | pipeline (score+tailo
             try:
                 if stage in ("pipeline", "all"):
                     from .tailor import score_candidates, tailor_matched
+                    from .tailor.pipeline import release_held_jobs
+                    release_held_jobs(conn)  # picks up claims.yaml edited by hand too
                     score_candidates(conn, limit=15)
                     tailor_matched(conn, limit=4)
                 a = s.section("apply")
@@ -667,8 +706,13 @@ def needs_retry(item: int, now: bool = typer.Option(False, "--now", help="Apply 
 def claims_review():
     """Approve or reject numbers that tailoring introduced."""
     from .tailor import review_claims
+    from .tailor.pipeline import release_held_jobs
 
     review_claims()
+    stats = release_held_jobs(_conn())
+    if any(stats.values()):
+        console.print(f"Jobs waiting for claim review: {stats['released']} back in the apply queue, "
+                      f"{stats['retailor']} to be tailored again (a number was rejected), {stats['waiting']} still waiting.")
 
 
 @secret_app.command("set")

@@ -114,6 +114,7 @@ def suggestions(s: dict, goal: int) -> list[str]:
                       "login": "A site rejected the account sign-in; check `ap needs list` for which one.",
                       "never_answer": "A question on your never-answer list came up; answer it once in config/answers.yaml if you're comfortable.",
                       "missing_info": "Add the missing fact to config/profile.yaml or config/answers.yaml.",
+                      "claims_review": "Jobs are waiting for you to approve new numbers: run `ap claims review`.",
                       }.get(top[0], "See `ap needs list`."))
     db_ = s["dealbreakers"]
     if db_.get("seniority", 0) + db_.get("years_experience", 0) > max(3, s["scored"] // 3):

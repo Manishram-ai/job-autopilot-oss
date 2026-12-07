@@ -13,6 +13,7 @@ from typing import Any
 import yaml
 
 from ..config import PLAYBOOKS_DIR
+from ..workauth import never_answer_topics
 
 OUTPUT_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -166,7 +167,7 @@ def build_prompt(*, job: dict, target_url: str, profile: dict, answers: dict, me
                  resume_file: Path, cover_file: Path | None, has_account: bool, target_host: str) -> str:
     candidate = {k: profile.get(k) for k in ("personal", "work_authorization", "preferences", "eeo") if profile.get(k)}
     bank = answers.get("answers") or []
-    never = answers.get("never_answer") or []
+    never = never_answer_topics(profile, answers.get("never_answer") or [])
     desc = (job.get("description") or "")[:3500]
     tailored = {
         "why_company": meta.get("why_company"),

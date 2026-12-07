@@ -29,9 +29,18 @@ def _yn(value) -> str:
     return "yes" if value else "no"
 
 
+def _future(value) -> str:
+    from ..workauth import is_ask
+
+    if is_ask(value):
+        return ("not for now (the candidate applies anyway; a 'no sponsorship' line is not a dealbreaker for them)")
+    return _yn(value)
+
+
 def needs_sponsorship(profile: dict) -> bool:
-    wa = profile.get("work_authorization") or {}
-    return bool(wa.get("requires_sponsorship_now")) or bool(wa.get("requires_sponsorship_future"))
+    from ..workauth import needs_sponsorship as _needs
+
+    return _needs(profile)
 
 
 def candidate_facts(master: dict, profile: dict) -> str:
@@ -53,7 +62,7 @@ def candidate_facts(master: dict, profile: dict) -> str:
         f"willing to relocate: {_yn(prefs.get('willing_to_relocate'))}",
         f"Authorized to work in {country}: {_yn(wa.get('authorized_to_work'))}",
         f"Needs visa sponsorship now: {_yn(wa.get('requires_sponsorship_now'))}; "
-        f"in the future: {_yn(wa.get('requires_sponsorship_future'))}",
+        f"in the future: {_future(wa.get('requires_sponsorship_future'))}",
     ]
     if s(wa.get("citizenship")) or s(wa.get("visa_status")):
         lines.append(f"Citizenship: {s(wa.get('citizenship')) or 'not stated'}; "

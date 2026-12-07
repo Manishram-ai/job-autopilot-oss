@@ -40,6 +40,16 @@ class TailorFailed(RuntimeError):
     pass
 
 
+TAILOR_MODES = ("bold", "balanced")
+
+
+def tailoring_mode() -> str:
+    """tailoring.mode in config/search.yaml: "bold" (default) or "balanced" (no estimated or rounded numbers, honest
+    credit for team work, keywords only for skills the master resume shows)."""
+    mode = str(config.settings().section("tailoring").get("mode") or "bold").strip().lower()
+    return mode if mode in TAILOR_MODES else "bold"
+
+
 class _Budget:
     def __init__(self, limit: int) -> None:
         self.limit, self.used = limit, 0
@@ -163,7 +173,8 @@ def _draft(job, jd, master, claims, score_json, model, max_pages, budget, feedba
                      + "\nYour previous answer changed locked facts. Copy every company, title, date, school, degree, "
                        "field, certification and project name exactly from the master resume.")
     parts.append("Tailor the master resume to this job. Return the JSON object.")
-    system = render_prompt("tailor_draft.md", max_pages=max_pages, bullet_budget=16 if max_pages <= 1 else 14 * max_pages)
+    system = render_prompt("tailor_draft.md", max_pages=max_pages, bullet_budget=16 if max_pages <= 1 else 14 * max_pages,
+                           mode=tailoring_mode())
     data = budget.call("\n\n".join(p for p in parts if p), schema=schemas.DRAFT, model=model, system=system,
                        log_name=f"tailor-{job['id']}-draft{'-retry' if feedback else ''}")
     if not isinstance(data.get("resume"), dict):
@@ -184,7 +195,7 @@ def _review(job, jd, master, tailored, claims, flags, score_json, model, budget)
         "Review the tailored resume for this job. Return edits, or approved: true.",
     ]
     return budget.call("\n\n".join(p for p in parts if p), schema=schemas.REVIEW, model=model,
-                       system=render_prompt("tailor_review.md"), log_name=f"tailor-{job['id']}-review")
+                       system=render_prompt("tailor_review.md", mode=tailoring_mode()), log_name=f"tailor-{job['id']}-review")
 
 
 def _cover(job, jd, tailored, claims, writing_sample, recent, model, budget, feedback=None) -> dict:
@@ -361,6 +372,91 @@ def tailor_job(conn: sqlite3.Connection, job, master: dict, renderer: Renderer) 
     return out
 
 
+# ------------------------------------------------------------------ holding jobs for claim review
+
+HOLD_STATUS = "awaiting_claims"
+
+
+def hold_unapproved_claims() -> bool:
+    """tailoring.hold_unapproved_claims: don't send documents that contain a number you have not approved."""
+    return bool(config.settings().section("tailoring").get("hold_unapproved_claims", False))
+
+
+def shipped_claim_uses(job, master: dict, claims: dict, out: Path) -> list:
+    """Classify every figure in the documents written to `out` against the current claims.yaml, the same way
+    tailor_job does before it records them."""
+    from .resume import normalize_resume
+
+    tailored = normalize_resume(json.loads((out / "resume.json").read_text()))
+    meta = json.loads((out / "meta.json").read_text())
+    body = ""
+    cover = out / "cover_letter.txt"
+    if cover.exists():
+        paras = [p for p in cover.read_text().split("\n\n") if p.strip()]
+        body = "\n\n".join(paras[1:-1] if len(paras) > 2 else paras)  # greeting and sign-off carry no figures
+    mvals = master_values(master)
+    jd_vals = {f.key for f in extract_figures(_row(job, "description") or "")}
+    prose = [(body, "cover_letter", "Cover letter"), (s(meta.get("why_company")), "answers", "Application answers"),
+             (s(meta.get("pitch")), "answers", "Application answers")]
+    return classify(resume_texts(tailored), mvals, claims) + classify(prose, mvals | jd_vals, claims)
+
+
+def _unapproved(uses: list) -> list[str]:
+    out = []
+    for u in uses:
+        if u.status in ("new", "pending") and u.figure.text not in out:
+            out.append(u.figure.text)
+    return out
+
+
+def _hold(conn: sqlite3.Connection, job, figures: list[str], out: Path) -> None:
+    reason = f"{len(figures)} number(s) you have not approved: {', '.join(figures)[:200]}"
+    db.set_status(conn, job["id"], HOLD_STATUS, reason, tailored_dir=str(out), tailored_at=db.now_ms())
+    db.add_needs_user(conn, job["id"], "claims_review",
+                      f"Approve or reject the new numbers ({', '.join(figures)[:200]}) with `ap claims review`; "
+                      "the application waits until then.")
+    db.log_event(conn, "held_for_claims", reason, job["id"])
+
+
+def release_held_jobs(conn: sqlite3.Connection) -> dict:
+    """Re-check jobs waiting for claim review. All numbers approved -> back to the apply queue (tailored). A number
+    rejected -> tailored again (status matched), so the rejected figure is stripped. Still pending -> keep waiting."""
+    stats = {"released": 0, "retailor": 0, "waiting": 0}
+    held = conn.execute("SELECT * FROM jobs WHERE status=?", (HOLD_STATUS,)).fetchall()
+    if not held:
+        return stats
+    master = load_master()
+    if master is None:
+        return stats
+    claims = load_claims()
+    for job in held:
+        out = Path(_row(job, "tailored_dir") or "")
+        try:
+            uses = shipped_claim_uses(job, master, claims, out)
+        except (OSError, json.JSONDecodeError, KeyError):
+            db.set_status(conn, job["id"], "matched", "tailored documents missing; tailoring again")
+            stats["retailor"] += 1
+            continue
+        if any(u.status == "rejected" for u in uses):
+            new_status, reason, key = "matched", "a number was rejected; tailoring again", "retailor"
+        elif any(u.status == "new" for u in uses):
+            # no longer pending but not approved as written (approved with edited wording, or removed from
+            # claims.yaml by hand): tailor again so the documents use the approved figure
+            new_status, reason, key = "matched", "a number was changed in review; tailoring again", "retailor"
+        elif _unapproved(uses):
+            stats["waiting"] += 1
+            continue
+        else:
+            new_status, reason, key = "tailored", "all numbers approved", "released"
+        db.set_status(conn, job["id"], new_status, reason)
+        for item in conn.execute("SELECT id FROM needs_user WHERE job_id=? AND kind='claims_review' "
+                                 "AND resolved_at IS NULL", (job["id"],)).fetchall():
+            db.resolve_needs_user(conn, item["id"], reason)
+        db.log_event(conn, "claims_" + key, reason, job["id"])
+        stats[key] += 1
+    return stats
+
+
 # ------------------------------------------------------------------ batch
 
 def tailor_matched(conn: sqlite3.Connection, limit: int = 5, job_id: int | None = None) -> dict:
@@ -400,6 +496,15 @@ def tailor_matched(conn: sqlite3.Connection, limit: int = 5, job_id: int | None 
                 db.log_event(conn, "tailor_failed", reason, job["id"])
                 stats["failed"] += 1
                 continue
+            if hold_unapproved_claims():
+                try:
+                    figures = _unapproved(shipped_claim_uses(job, master, load_claims(), out))
+                except (OSError, json.JSONDecodeError, KeyError) as e:  # can't check: don't let it through
+                    figures = [f"(could not check: {type(e).__name__})"]
+                if figures:
+                    _hold(conn, job, figures, out)
+                    stats.setdefault("held", []).append(job["id"])
+                    continue
             db.set_status(conn, job["id"], "tailored", None, tailored_dir=str(out), tailored_at=db.now_ms())
             db.log_event(conn, "tailored", str(out), job["id"])
             stats["tailored"] += 1
