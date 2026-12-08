@@ -97,6 +97,7 @@ uv run ap tailor                       # resume + cover letter for matches -> da
 uv run ap apply --job 42 --dry-run     # fill one form, don't send; screenshot in data/runs/
 uv run ap apply --job 42 --submit      # send it
 uv run ap add <posting url>            # one posting you picked: score, tailor and apply now
+uv run ap add-list links.txt           # many links (one per line): score them; matches join the queue
 ```
 
 In the background (every few minutes, while the computer is awake and you are signed in):
@@ -138,6 +139,31 @@ never sends) until you set `apply.dry_run: false`.
   same holds: shell, web search, file edits and every other built-in tool are switched off, the sandbox is
   read-only, and `--strict-config` makes a call fail rather than run with a setting a newer Codex no longer knows.
 
+## Honesty and safety options
+
+Off unless noted, so the defaults behave as described above. [config/cautious.example.yaml](config/cautious.example.yaml)
+collects suggested settings for your first week.
+
+- **`tailoring.mode: balanced`** (default `bold`). Same structure and keyword matching, but numbers stay exactly as
+  in your master resume or approved claims (no rounding, converting or estimating), team work says what you did, and
+  only skills your resume shows are added. The reviewer pass removes anything beyond that.
+- **`tailoring.hold_unapproved_claims: true`**. A job whose documents contain a number you have not approved waits
+  as `awaiting_claims` instead of being sent. After `ap claims review` (or editing `config/claims.yaml`; every cycle
+  re-checks): all numbers approved, it goes back to the queue; a number rejected or reworded, it is tailored again.
+  `ap add --dry-run` doesn't wait, since a dry run sends nothing. Turning the option off releases waiting jobs.
+- **`apply.restrict_email_senders`** (default **on**). The agent's email tool reads verification mail only from this
+  job's applicant system, the site the form is on and the employer's own domain (its exact name, e.g. acmecorp.com
+  for Acme Corp). Never from job boards, webmail or other applicant systems: several of those are also the HR and
+  payroll portals you sign in to at work, so a hostile page can't make the agent fetch their codes. Add domains with
+  `apply.email_allowed_senders`; `false` reads any sender. The code-side Greenhouse code reader is not affected.
+- **`work_authorization.requires_sponsorship_future: ask`** (in `config/profile.yaml`). For answers that depend on
+  the wording (for example F-1 OPT with the STEM extension): sponsorship questions are never answered automatically
+  and come to your needs-you list, and a posting's "no sponsorship" line is not a scoring dealbreaker. Needs the
+  default `apply.linkedin_engine: agent`: the `bot` engine answers visa questions itself, so it refuses to run.
+- **`ap add-list FILE`**. Adds and scores many postings you picked (one link per line, `#` for comments), for example
+  "Job Posting" links copied from HiringCafe or Simplify. Matches are tailored by the next cycle (or now with
+  `--tailor`); nothing is applied by the command itself.
+
 ## Known gaps
 
 - **Some applicant systems are better tested than others.** Greenhouse, Ashby, LinkedIn Easy Apply and many custom
@@ -161,6 +187,11 @@ never sends) until you set `apply.dry_run: false`.
 uv run pytest                              # offline: no network, no LLM
 uv run python scripts/e2e_mock.py          # the real agent on a local fake job site (uses your plan)
 ```
+
+## Contributors
+
+- [@yeonselily](https://github.com/yeonselily): the honesty and safety options above
+  ([#1](https://github.com/Manishram-ai/job-autopilot-oss/pull/1)).
 
 ## Credits
 

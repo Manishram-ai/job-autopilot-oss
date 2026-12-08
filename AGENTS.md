@@ -12,7 +12,7 @@ tell the user and offer to set it up by following `.agents/skills/onboard/SKILL.
 skill: `/onboard` in Claude Code, `$onboard` in Codex). The same applies when `uv run ap doctor` shows red rows.
 
 ## Layout
-- `src/autopilot/cli.py`: the `ap` command (init, doctor, discover, add, score, tailor, apply, linkedin, login, tick, run, status, jobs, report, tracker, needs, claims, secret, schedule)
+- `src/autopilot/cli.py`: the `ap` command (init, doctor, discover, add, add-list, score, tailor, apply, linkedin, login, tick, run, status, jobs, report, tracker, needs, claims, secret, schedule)
 - `src/autopilot/db.py`: SQLite ledger in `data/autopilot.db`; the job status flow is documented at the top
 - `src/autopilot/llm.py`: the only place that calls an AI CLI. `run_claude` dispatches to `claude -p` or `codex exec`; both run in an empty cwd with user/project settings ignored, JSON-schema output, and no built-in tools (the form agent gets only its MCP servers). Codex runs with `CODEX_LOCKDOWN` and `--strict-config`
 - `src/autopilot/discovery/`: career-page scanners (vendored career-ops providers via `scripts/scan_ats.mjs`), JobSpy boards, the SimplifyJobs new-grad list, prefilter and baseline
@@ -20,6 +20,7 @@ skill: `/onboard` in Claude Code, `$onboard` in Codex). The same applies when `u
 - `src/autopilot/apply/`: form-filling agent: Chrome per worker over CDP, Playwright MCP (`node_modules/.bin/playwright-mcp`), per-ATS guides in `playbooks/`, code-side send and verify
 - `src/autopilot/linkedin/`: LinkedIn Easy Apply (the apply agent by default; the vendored GodsScion bot in `vendor/linkedin-applier/` as an option)
 - `src/autopilot/watchdog.py`: frees jobs left by a dead apply run and restarts a stalled cycle
+- `src/autopilot/workauth.py`: `requires_sponsorship_future: ask` (never-answer topic, not a scoring dealbreaker), shared by scoring and both apply engines
 - `src/autopilot/osutil.py`: Chrome location, process lookup/kill, file locks, npm shims (macOS / Windows); `winrun.py` is the windowless Task Scheduler entry point
 - `config/*.example.yaml`, `config/portals.example.yml`: committed templates. Everything else in `config/` and all of `data/` is the user's personal data and git-ignored
 

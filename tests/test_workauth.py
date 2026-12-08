@@ -44,3 +44,12 @@ def test_scoring_facts_describe_ask():
     from autopilot.tailor.resume import normalize_resume
     facts = scoring.candidate_facts(normalize_resume(master), _profile(future="ask"))
     assert "in the future: not for now" in facts
+
+
+def test_ask_topic_matches_real_question_wording_deterministically():
+    from autopilot.linkedin.answers import never_answer_topic
+
+    for q in ("Will you now or in the future require sponsorship for employment visa status?",
+              "Do you require visa sponsorship?", "Will you need us to sponsor a work visa in the future?"):
+        assert never_answer_topic(q, [FUTURE_SPONSORSHIP_TOPIC]) == FUTURE_SPONSORSHIP_TOPIC, q
+    assert never_answer_topic("Are you legally authorized to work in the US?", [FUTURE_SPONSORSHIP_TOPIC]) is None

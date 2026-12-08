@@ -26,20 +26,30 @@ HEADLESS_WORKER = int(os.environ["AP_WORKER"]) if os.environ.get("AP_WORKER", ""
 
 
 def _mail_scope() -> tuple[list[str] | None, str]:
-    """(allowed sender domains or None for no restriction, employer name) for this application."""
+    """(allowed sender domains or None for no restriction, employer name) for this application: the site the form
+    is on, the job's apply link and the mail domains of their applicant system. Not the job's listing URL: for a job
+    found on LinkedIn or Indeed that is the board, and the board's own sign-in codes must stay out of reach."""
+    from ..ats import detect_ats
     from .mailbox import allowed_sender_domains
 
     a = settings().section("apply")
     if not a.get("restrict_email_senders", True):
         return None, ""
     urls = [TARGET_HOST]
+    ats = {detect_ats(f"https://{TARGET_HOST}/")} if TARGET_HOST else set()
     company = ""
     if JOB_ID:
-        job = db.get_job(db.connect(), JOB_ID)
+        conn = db.connect()
+        try:
+            job = db.get_job(conn, JOB_ID)
+        finally:
+            conn.close()
         if job:
-            urls += [job["url"] or "", job["apply_url"] or ""]
+            urls.append(job["apply_url"] or "")
+            ats |= {job["ats"] or "", detect_ats(job["apply_url"])}
             company = job["company"] or ""
-    return allowed_sender_domains([u for u in urls if u], a.get("email_allowed_senders") or []), company
+    return (allowed_sender_domains([u for u in urls if u], a.get("email_allowed_senders") or [], ats=ats),
+            company)
 
 
 @server.tool()

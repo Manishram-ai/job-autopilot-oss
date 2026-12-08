@@ -95,7 +95,9 @@ Batches:
 1. **Contact**: confirm name (legal first/last plus a preferred name), email, phone, street address, city, state,
    postal code, country, LinkedIn, GitHub, portfolio. Prefill from the resume.
 2. **Work authorization**, for the country they apply in: authorized to work, needs sponsorship now, needs it in
-   the future, citizenship and visa status (free text, optional).
+   the future, citizenship and visa status (free text, optional). If the honest answer about future sponsorship
+   depends on the wording (F-1 OPT / STEM OPT, for example), set `requires_sponsorship_future: ask`: those
+   questions then come to them instead of being answered (keep `apply.linkedin_engine: agent`).
 3. **Preferences**: desired salary (empty makes the agent skip optional salary fields and send required ones to
    the needs-you queue), notice period, earliest start, willing to relocate, travel percent, work modes.
 4. **Voluntary self-identification (EEO)**: explain that these questions are voluntary and that every answer
@@ -120,17 +122,21 @@ Batches:
 4. **Companies to skip**: `company_exclude`. Always ask about their current employer.
 5. **Bar**: `scoring.min_score` (0-100, default 70). New grad or entry level? Then set
    `discovery.simplify.enabled: true` (a public list of new-grad roles) and consider `scoring.min_score_new_grad`.
-6. **Volume**: `apply.daily_cap` (default 30 a day, 2 per company) and `apply.workers` (parallel browsers, 1 to
+6. **Honesty**: `tailoring.mode` is `bold` (numbers may be rounded or estimated, team wins claimed) or `balanced`
+   (numbers exactly as in their resume, honest credit). Ask which they want. Offer
+   `tailoring.hold_unapproved_claims: true` so nothing with a number they haven't approved is sent.
+   `config/cautious.example.yaml` has suggested first-week settings.
+7. **Volume**: `apply.daily_cap` (default 30 a day, 2 per company) and `apply.workers` (parallel browsers, 1 to
    start).
-7. **Site accounts**: Workday, iCIMS and Taleo need an account per employer. With `apply.create_accounts: true` the
+8. **Site accounts**: Workday, iCIMS and Taleo need an account per employer. With `apply.create_accounts: true` the
    agent creates them with their email and one random password kept in Keychain / Credential Manager, which accepts
    each employer's site terms on their behalf. They can see that password with `uv run ap secret show-site-password`
    (never run it yourself). Ask whether they agree; if not, set it to `false` (those jobs go to the needs-you queue).
-8. **LinkedIn and Indeed**: both forbid automated applying and can restrict the account, so
+9. **LinkedIn and Indeed**: both forbid automated applying and can restrict the account, so
    `apply.channels.linkedin` and `apply.channels.indeed` start off. Jobs found there that link to a company site are
    still applied to on that site. Turn them on only if the user accepts that risk; LinkedIn then needs
    `uv run ap login --linkedin` once.
-9. **Notifications** (optional): an ntfy.sh topic (`notify.ntfy_topic`, something unguessable) or Telegram
+10. **Notifications** (optional): an ntfy.sh topic (`notify.ntfy_topic`, something unguessable) or Telegram
    (`notify.telegram_chat_id`, token stored in step 7).
 
 ## 6. Answers and companies

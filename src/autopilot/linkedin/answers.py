@@ -99,6 +99,10 @@ _FAMILIES: list[tuple[tuple[str, ...], Any]] = [
      re.compile(r"\b(drug (test|screen\w*)|substance)\b", re.I)),
     (("disciplinary", "terminated", "fired", "dismissed"),
      re.compile(r"\b(terminat\w+|fired|dismissed|discharged|disciplinary|asked to resign)\b", re.I)),
+    # requires_sponsorship_future: ask adds a sponsorship topic (autopilot.workauth); its wording never appears in
+    # a real question, so match any sponsorship / visa question by family.
+    (("sponsorship", "sponsor"),
+     re.compile(r"\b(sponsor\w*|visa)\b", re.I)),
 ]
 
 

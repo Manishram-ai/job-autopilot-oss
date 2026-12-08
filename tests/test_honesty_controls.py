@@ -124,3 +124,93 @@ def test_number_approved_with_new_wording_is_tailored_again(env, monkeypatch):
     env.write_claims(approved=edited, pending=[], rejected=[])
     assert pipeline.release_held_jobs(env.conn)["retailor"] == 1
     assert env.job(job_id)["status"] == "matched"
+
+
+# ------------------------------------------------------------------ hold edge cases
+
+def test_turning_the_hold_off_releases_waiting_jobs(env, monkeypatch):
+    env.set_search(tailoring={"hold_unapproved_claims": True})
+    job_id, _ = _tailor(env, monkeypatch)
+    assert env.job(job_id)["status"] == "awaiting_claims"
+    env.set_search(tailoring={"hold_unapproved_claims": False})
+    assert pipeline.release_held_jobs(env.conn)["released"] == 1
+    assert env.job(job_id)["status"] == "tailored"
+    assert not _open_claim_items(env, job_id)
+
+
+def test_unreadable_held_job_is_tailored_again_without_stopping_the_cycle(env, monkeypatch):
+    env.set_search(tailoring={"hold_unapproved_claims": True})
+    job_id, _ = _tailor(env, monkeypatch)
+    Path(env.job(job_id)["tailored_dir"]).joinpath("meta.json").write_text("null")  # valid JSON, not an object
+    stats = pipeline.release_held_jobs(env.conn)
+    assert stats["retailor"] == 1 and env.job(job_id)["status"] == "matched"
+
+
+def test_hold_false_overrides_the_setting_for_dry_runs(env, monkeypatch):
+    env.set_search(tailoring={"hold_unapproved_claims": True})
+    job_id = env.add_job(1)
+    monkeypatch.setattr(llm, "run_claude", FakeClaude(draft=make_draft(env.master), review=APPROVE, cover=cover()))
+    stats = pipeline.tailor_matched(env.conn, limit=5, job_id=job_id, hold=False)
+    assert env.job(job_id)["status"] == "tailored" and not stats.get("held")
+
+
+# ------------------------------------------------------------------ CLI paths around the hold
+
+def _cli_env(env, monkeypatch, apply_cfg):
+    from autopilot import cli
+
+    class _S:
+        profile: dict = {}
+
+        def section(self, name):
+            return apply_cfg if name == "apply" else {}
+
+    monkeypatch.setattr(cli, "settings", lambda: _S())
+    monkeypatch.setattr(cli, "_conn", lambda: env.conn)
+    return cli
+
+
+def test_needs_retry_refuses_a_claims_review_item(env, monkeypatch):
+    import typer
+
+    cli = _cli_env(env, monkeypatch, {"dry_run": False, "enabled": True})
+    env.set_search(tailoring={"hold_unapproved_claims": True})
+    job_id, _ = _tailor(env, monkeypatch)
+    item = _open_claim_items(env, job_id)[0]["id"]
+    try:
+        cli.needs_retry(item, now=False)
+        raise AssertionError("needs retry must refuse a job waiting for claim review")
+    except typer.Exit:
+        pass
+    assert env.job(job_id)["status"] == "awaiting_claims"
+    assert _open_claim_items(env, job_id)
+
+
+def test_add_dry_run_skips_the_hold_and_add_reports_existing_jobs(env, monkeypatch):
+    from autopilot import db
+    import autopilot.apply
+    import autopilot.discovery.manual
+    import autopilot.tailor
+    import autopilot.tailor.scoring
+
+    cli = _cli_env(env, monkeypatch, {"dry_run": False, "enabled": True})
+    url = "https://jobs.lever.co/acme/1"
+    monkeypatch.setattr(autopilot.discovery.manual, "fetch_posting",
+                        lambda u: {"url": url, "apply_url": url, "title": "Backend Engineer", "company": "Acme Corp",
+                                   "description": "Build payments.", "ats": "lever"})
+    monkeypatch.setattr(autopilot.tailor.scoring, "score_candidates",
+                        lambda conn, job_id=None, **k: db.set_status(conn, job_id, "matched", "test"))
+    seen = {}
+    monkeypatch.setattr(autopilot.tailor, "tailor_matched",
+                        lambda conn, job_id=None, hold=None, **k: seen.update(hold=hold) or {"tailored": 1})
+    monkeypatch.setattr(autopilot.apply, "run_apply", lambda conn, **k: seen.update(dry_run=k["dry_run"]) or {})
+    assert cli.add(url, company=None, go=True, submit=False) == "added"
+    assert seen == {"hold": False, "dry_run": True}
+
+    seen.clear()
+    assert cli.add(url, company=None, go=True, submit=True) == "added"
+    assert seen == {"hold": None, "dry_run": False}  # a real send still waits for claim review when the hold is on
+
+    jid = env.conn.execute("SELECT id FROM jobs WHERE url=?", (url,)).fetchone()["id"]
+    db.set_status(env.conn, jid, "applied", "sent")
+    assert cli.add(url, company=None, go=False, submit=None) == "exists"

@@ -420,21 +420,30 @@ def _hold(conn: sqlite3.Connection, job, figures: list[str], out: Path) -> None:
 
 def release_held_jobs(conn: sqlite3.Connection) -> dict:
     """Re-check jobs waiting for claim review. All numbers approved -> back to the apply queue (tailored). A number
-    rejected -> tailored again (status matched), so the rejected figure is stripped. Still pending -> keep waiting."""
+    rejected -> tailored again (status matched), so the rejected figure is stripped. Still pending -> keep waiting,
+    unless tailoring.hold_unapproved_claims has been turned off since: then pending numbers ship, as without the hold.
+    Never raises: it runs first in every pipeline cycle, and one unreadable job must not stop scoring and tailoring."""
     stats = {"released": 0, "retailor": 0, "waiting": 0}
     held = conn.execute("SELECT * FROM jobs WHERE status=?", (HOLD_STATUS,)).fetchall()
     if not held:
         return stats
-    master = load_master()
+    try:
+        master = load_master()
+        claims = load_claims()
+    except Exception as e:  # claims.yaml mid-edit or broken: try again next cycle
+        db.log_event(conn, "claims_release_error", f"{type(e).__name__}: {e}"[:300])
+        stats["waiting"] = len(held)
+        return stats
     if master is None:
         return stats
-    claims = load_claims()
+    hold = hold_unapproved_claims()
     for job in held:
         out = Path(_row(job, "tailored_dir") or "")
         try:
             uses = shipped_claim_uses(job, master, claims, out)
-        except (OSError, json.JSONDecodeError, KeyError):
-            db.set_status(conn, job["id"], "matched", "tailored documents missing; tailoring again")
+        except Exception as e:  # documents missing or unreadable: tailor again rather than guess
+            db.set_status(conn, job["id"], "matched", f"tailored documents unreadable ({type(e).__name__}); "
+                                                      "tailoring again")
             stats["retailor"] += 1
             continue
         if any(u.status == "rejected" for u in uses):
@@ -443,9 +452,11 @@ def release_held_jobs(conn: sqlite3.Connection) -> dict:
             # no longer pending but not approved as written (approved with edited wording, or removed from
             # claims.yaml by hand): tailor again so the documents use the approved figure
             new_status, reason, key = "matched", "a number was changed in review; tailoring again", "retailor"
-        elif _unapproved(uses):
+        elif _unapproved(uses) and hold:
             stats["waiting"] += 1
             continue
+        elif _unapproved(uses):
+            new_status, reason, key = "tailored", "claims hold turned off; sending as tailored", "released"
         else:
             new_status, reason, key = "tailored", "all numbers approved", "released"
         db.set_status(conn, job["id"], new_status, reason)
@@ -459,7 +470,10 @@ def release_held_jobs(conn: sqlite3.Connection) -> dict:
 
 # ------------------------------------------------------------------ batch
 
-def tailor_matched(conn: sqlite3.Connection, limit: int = 5, job_id: int | None = None) -> dict:
+def tailor_matched(conn: sqlite3.Connection, limit: int = 5, job_id: int | None = None,
+                   hold: bool | None = None) -> dict:
+    """Tailor matched jobs (or one job by id). `hold` overrides tailoring.hold_unapproved_claims for this call:
+    `ap add --dry-run` passes False, since a dry run sends nothing and has nothing to hold back."""
     stats: dict = {"tailored": 0, "failed": 0, "jobs": []}
     master = load_master()
     if master is None:
@@ -496,10 +510,10 @@ def tailor_matched(conn: sqlite3.Connection, limit: int = 5, job_id: int | None 
                 db.log_event(conn, "tailor_failed", reason, job["id"])
                 stats["failed"] += 1
                 continue
-            if hold_unapproved_claims():
+            if hold_unapproved_claims() if hold is None else hold:
                 try:
                     figures = _unapproved(shipped_claim_uses(job, master, load_claims(), out))
-                except (OSError, json.JSONDecodeError, KeyError) as e:  # can't check: don't let it through
+                except Exception as e:  # can't check: don't let it through
                     figures = [f"(could not check: {type(e).__name__})"]
                 if figures:
                     _hold(conn, job, figures, out)

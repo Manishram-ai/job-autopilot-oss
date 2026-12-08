@@ -23,6 +23,7 @@ work_authorization:
   # true, false, or ask. "ask": questions about future sponsorship (including "now or in the future") are never
   # answered automatically; the job goes to your needs-you list so you answer it yourself. Useful on F-1 OPT / STEM
   # OPT, where the right answer depends on the wording. A posting that says it won't sponsor is still scored.
+  # "ask" needs apply.linkedin_engine: agent (the LinkedIn bot engine answers visa questions itself).
   requires_sponsorship_future: false
   citizenship: ""
   visa_status: ""

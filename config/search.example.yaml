@@ -137,9 +137,10 @@ apply:
   # Minutes to wait for an emailed security code; 0 parks the job (nothing sent) so the queue keeps moving.
   code_wait_minutes: 20
   create_accounts: true
-  # The agent's email tool only reads verification mail from this job's sites, the employer's domain and known
-  # applicant systems, so a hostile page can't get it to fetch another code or link. Add domains if a site's mail
-  # comes from elsewhere, e.g. [hire.example-ats.com]. false = read any sender (upstream behaviour).
+  # The agent's email tool only reads verification mail from this job's applicant system, the site the form is on
+  # and the employer's own domain (never job boards, webmail or other applicant systems, some of which are also the
+  # HR/payroll portals you use at work), so a hostile page can't get it to fetch another code or link. Add domains if
+  # a site's mail comes from elsewhere, e.g. [hire.example-ats.com]. false = read any sender.
   restrict_email_senders: true
   email_allowed_senders: []
   # LinkedIn jobs: "agent" = this engine (reads the page like a person, tailored resume, follows
