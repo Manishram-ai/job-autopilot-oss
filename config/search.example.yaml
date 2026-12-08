@@ -106,8 +106,14 @@ scoring:
 tailoring:
   model: sonnet
   # bold: strong framing, numbers can be reframed/estimated (new ones go to claims.yaml for approval).
+  # balanced: same structure and keywords, but numbers stay exactly as in your resume (no rounding or estimates),
+  #   team work says what you did, and only skills your resume shows are added.
   # Employers, titles, dates, degrees and certifications are always locked.
   mode: bold
+  # true: a job whose documents contain a number you have not approved waits (status awaiting_claims) instead of
+  # being sent. Approve or reject with `ap claims review`; approved jobs go back to the apply queue, jobs with a
+  # rejected number are tailored again.
+  hold_unapproved_claims: false
   max_pages: 1
   cover_letter: true
   # Run a second reviewer pass on each resume.
@@ -131,6 +137,12 @@ apply:
   # Minutes to wait for an emailed security code; 0 parks the job (nothing sent) so the queue keeps moving.
   code_wait_minutes: 20
   create_accounts: true
+  # The agent's email tool only reads verification mail from this job's applicant system, the site the form is on
+  # and the employer's own domain (never job boards, webmail or other applicant systems, some of which are also the
+  # HR/payroll portals you use at work), so a hostile page can't get it to fetch another code or link. Add domains if
+  # a site's mail comes from elsewhere, e.g. [hire.example-ats.com]. false = read any sender.
+  restrict_email_senders: true
+  email_allowed_senders: []
   # LinkedIn jobs: "agent" = this engine (reads the page like a person, tailored resume, follows
   # "Apply on company website"); "bot" = the vendored GodsScion Easy Apply bot (breaks when LinkedIn changes its page).
   linkedin_engine: agent

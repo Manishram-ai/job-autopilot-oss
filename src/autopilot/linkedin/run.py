@@ -40,6 +40,9 @@ BOT_DIR = VENDOR_DIR / "linkedin-applier"
 BOT_SCRIPT = BOT_DIR / "runAiBot.py"
 LOGIN_URL = "https://www.linkedin.com/login"
 EXIT_NOT_SIGNED_IN, EXIT_CHROME_FAILED, EXIT_BAD_CONFIG = 3, 4, 5
+BOT_ASK_MESSAGE = ("work_authorization.requires_sponsorship_future is 'ask', which the LinkedIn bot engine can't honour "
+                   "(it answers sponsorship questions itself). Set apply.linkedin_engine: agent in config/search.yaml, "
+                   "or set requires_sponsorship_future to true or false.")
 
 
 # ---------------------------------------------------------------------------- paths & locks
@@ -168,6 +171,13 @@ def run_linkedin(conn, dry_run: bool, limit: int, force: bool | None = None) -> 
     reason = backoff_reason(conn, honor_signin=not force)
     if reason:
         return {**out, "skipped": reason}
+    from ..workauth import future_sponsorship_is_ask
+
+    if future_sponsorship_is_ask(s.profile):
+        # The bot answers visa questions itself from a Yes/No setting before any never-answer check, so it would
+        # answer "No" to questions the profile says to leave to you. The agent engine handles "ask" correctly.
+        add_needs_user_once(conn, "linkedin_config", BOT_ASK_MESSAGE)
+        return {**out, "skipped": "requires_sponsorship_future is 'ask': the bot engine can't leave those questions to you"}
     if not force:
         last = float(db.kv_get(conn, "linkedin_last_run", "0") or 0)
         every = float(li_cfg.get("min_interval_minutes", 30))

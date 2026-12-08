@@ -20,6 +20,7 @@ from datetime import date
 from typing import Any
 
 from .. import llm
+from ..workauth import never_answer_topics
 
 DECLINE_VALUES = {"", "decline", "declined", "prefer not to say", "prefer not to answer", "i prefer not to say",
                   "decline to answer", "decline to self identify", "decline to self-identify", "no answer"}
@@ -98,6 +99,10 @@ _FAMILIES: list[tuple[tuple[str, ...], Any]] = [
      re.compile(r"\b(drug (test|screen\w*)|substance)\b", re.I)),
     (("disciplinary", "terminated", "fired", "dismissed"),
      re.compile(r"\b(terminat\w+|fired|dismissed|discharged|disciplinary|asked to resign)\b", re.I)),
+    # requires_sponsorship_future: ask adds a sponsorship topic (autopilot.workauth); its wording never appears in
+    # a real question, so match any sponsorship / visa question by family.
+    (("sponsorship", "sponsor"),
+     re.compile(r"\b(sponsor\w*|visa)\b", re.I)),
 ]
 
 
@@ -339,7 +344,8 @@ def build_context(profile: dict, answers: dict, resume: dict, model: str = "sonn
         },
         "eeo": profile.get("eeo") or {},
         "answers": bank,
-        "never_answer": [str(t) for t in (answers.get("never_answer") or []) if str(t or "").strip()],
+        "never_answer": [str(t) for t in never_answer_topics(profile, answers.get("never_answer") or [])
+                         if str(t or "").strip()],
         "resume_summary": resume_summary(resume),
     }
 

@@ -15,7 +15,7 @@ from .common import DAY_PRECISION_MAX_AGE_MS, TitleFilter, location_reason, wind
 
 # Statuses that mean the same role is already in the pipeline from another source.
 PIPELINE_STATUSES = ("candidate", "low_score", "matched", "tailored", "tailor_failed", "applying",
-                     "applied", "needs_user", "unconfirmed", "dry_run")
+                     "applied", "needs_user", "unconfirmed", "dry_run", "awaiting_claims")
 
 
 def freshness_reason(row: sqlite3.Row | dict, now: int, window: int, created_grace_ms: int) -> str | None:

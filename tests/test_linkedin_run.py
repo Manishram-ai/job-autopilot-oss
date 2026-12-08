@@ -252,3 +252,11 @@ def test_real_bot_rejects_an_invalid_config(tmp_path):
     assert proc.returncode == 5, proc.stdout + proc.stderr
     assert events[0]["event"] == "config_invalid"
     assert not (tmp_path / "chrome").exists()
+
+
+def test_bot_engine_refuses_to_answer_sponsorship_when_profile_says_ask(env):
+    env.settings.profile.setdefault("work_authorization", {})["requires_sponsorship_future"] = "ask"
+    out = run_mod.run_linkedin(env.conn, dry_run=True, limit=3, force=True)
+    assert "ask" in out["skipped"]
+    item = env.conn.execute("SELECT message FROM needs_user WHERE kind='linkedin_config'").fetchone()
+    assert item and "linkedin_engine: agent" in item["message"]

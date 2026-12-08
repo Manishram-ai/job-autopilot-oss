@@ -25,17 +25,50 @@ RUN_STARTED = float(os.environ.get("AP_RUN_STARTED") or time.time())
 HEADLESS_WORKER = int(os.environ["AP_WORKER"]) if os.environ.get("AP_WORKER", "").isdigit() else None
 
 
+def _mail_scope() -> tuple[list[str] | None, str]:
+    """(allowed sender domains or None for no restriction, employer name) for this application: the site the form
+    is on, the job's apply link and the mail domains of their applicant system. Not the job's listing URL: for a job
+    found on LinkedIn or Indeed that is the board, and the board's own sign-in codes must stay out of reach."""
+    from ..ats import detect_ats
+    from .mailbox import allowed_sender_domains
+
+    a = settings().section("apply")
+    if not a.get("restrict_email_senders", True):
+        return None, ""
+    urls = [TARGET_HOST]
+    ats = {detect_ats(f"https://{TARGET_HOST}/")} if TARGET_HOST else set()
+    company = ""
+    if JOB_ID:
+        conn = db.connect()
+        try:
+            job = db.get_job(conn, JOB_ID)
+        finally:
+            conn.close()
+        if job:
+            urls.append(job["apply_url"] or "")
+            ats |= {job["ats"] or "", detect_ats(job["apply_url"])}
+            company = job["company"] or ""
+    return (allowed_sender_domains([u for u in urls if u], a.get("email_allowed_senders") or [], ats=ats),
+            company)
+
+
 @server.tool()
 def wait_for_email(sender_hint: str, subject_hint: str = "", timeout_seconds: int = 180) -> dict:
     """Wait for a verification email that a site just sent and return its code and/or confirmation links.
 
     sender_hint: part of the sender address or name, e.g. "myworkday.com", "icims", or the company name.
     subject_hint: optional part of the subject, e.g. "verify".
-    Only mail received after this application started is considered. Read-only: nothing is sent or deleted.
+    Only mail received after this application started, from this job's sites, the employer or an applicant system,
+    is considered. Read-only: nothing is sent or deleted.
     """
     from .mailbox import wait_for_email as _wait
 
-    result = _wait(sender_hint, subject_hint, since_ts=RUN_STARTED - 60, timeout_seconds=timeout_seconds)
+    allowed, company = _mail_scope()
+    result = _wait(sender_hint, subject_hint, since_ts=RUN_STARTED - 60, timeout_seconds=timeout_seconds,
+                   allowed_domains=allowed, company_word=company)
+    if allowed is not None and not result.get("found"):
+        result["note"] = ("Only mail from this job's sites, the employer and applicant systems is read. "
+                          "If the code comes from somewhere else, finish with needs_user.")
     conn = db.connect()
     db.log_event(conn, "email_code", f"{sender_hint}: {'found' if result.get('found') else result.get('error')}", JOB_ID)
     return result

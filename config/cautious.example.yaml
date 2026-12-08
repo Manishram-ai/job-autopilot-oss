@@ -1,0 +1,50 @@
+# Cautious starting settings. Not read by the autopilot on its own: copy these keys into config/search.yaml
+# (and the profile/answers parts into those files) after `ap init`. Loosen them one at a time once a week of
+# dry runs looks right.
+
+# ---- config/search.yaml -------------------------------------------------------------------------------------
+discovery:
+  boards: []                 # don't read LinkedIn / Indeed / ZipRecruiter (against their terms)
+  linkedin_job_pages: false
+  simplify:
+    enabled: true            # SimplifyJobs new-grad list: direct company links
+    categories: [Software, AI/ML/Data, Product]   # check the names against the list if Product finds nothing
+
+scoring:
+  min_score: 75              # only clearly good matches are tailored
+
+tailoring:
+  mode: balanced             # numbers exactly as in your resume, honest credit, no invented skills
+  hold_unapproved_claims: true
+  review: true
+
+apply:
+  enabled: true
+  dry_run: true              # fills forms, never sends: read the screenshots in data/runs/
+  headless: false            # watch it work at first
+  create_accounts: false     # no Workday / iCIMS sign-ups (each accepts the employer's terms in your name)
+  restrict_email_senders: true
+  daily_cap:
+    total: 10
+    per_company: 1
+  channels:
+    linkedin: false
+    indeed: false
+
+notify:
+  ntfy_topic: ""             # if you use ntfy, make it long and random: anyone who knows the topic can read it
+
+# ---- config/profile.yaml ------------------------------------------------------------------------------------
+# work_authorization:
+#   authorized_to_work: true
+#   requires_sponsorship_now: false
+#   requires_sponsorship_future: ask     # these questions come to you instead of being answered automatically
+# email_imap:
+#   user: a separate Gmail used only for job applications
+
+# ---- config/answers.yaml ------------------------------------------------------------------------------------
+# never_answer:
+#   - criminal record or convictions
+#   - salary history / current compensation
+#   - security clearance level
+#   - citizenship or immigration status details

@@ -158,9 +158,9 @@ def discover(ats: bool = typer.Option(True, help="Scan company career pages."),
 def add(url: str = typer.Argument(..., help="Job posting link (company careers page, Workday, Ashby, ...)."),
         company: Optional[str] = typer.Option(None, help="Company name, if the page doesn't say it well."),
         go: bool = typer.Option(True, "--apply/--no-apply", help="Tailor and apply right away."),
-        submit: Optional[bool] = typer.Option(None, "--submit/--dry-run", help="Override apply.dry_run.")):
+        submit: Optional[bool] = typer.Option(None, "--submit/--dry-run", help="Override apply.dry_run.")) -> str:
     """Add one posting you picked yourself: score it, tailor for it and apply now (skips the freshness and score
-    thresholds, since you chose it)."""
+    thresholds, since you chose it). Returns "added", or "exists" when it was already applied or is being applied."""
     from .ats import detect_ats, url_key
     from .discovery.manual import fetch_posting
     from .tailor import tailor_matched
@@ -179,25 +179,68 @@ def add(url: str = typer.Argument(..., help="Job posting link (company careers p
                   + ("" if inserted else f" [dim]already in the ledger as {job['status']}[/dim]"))
     if job["status"] in db.TERMINAL_STATUSES:
         console.print("[yellow]Already applied; nothing to do.[/yellow]")
-        return
+        return "exists"
     if job["status"] == "applying":
         console.print("[yellow]The autopilot is applying to it right now.[/yellow]")
-        return
+        return "exists"
     db.set_status(conn, jid, "candidate", "added by hand")
     console.print(score_candidates(conn, job_id=jid))
     job = db.get_job(conn, jid)
     console.print(f"Score {job['score']}: {(json.loads(job['score_json'] or '{}').get('rationale') or '')[:300]}")
     if not go:
-        return
-    r = tailor_matched(conn, job_id=jid)
+        return "added"
+    cfg = settings().section("apply")
+    dry = (not submit) if submit is not None else bool(cfg.get("dry_run", True))
+    # A dry run sends nothing, so it never waits for claim review (and the job ends as dry_run, not queued).
+    r = tailor_matched(conn, job_id=jid, hold=False if dry else None)
+    if r.get("held"):
+        nxt = ("the background autopilot then sends it" if cfg.get("enabled") else
+               f"then send it with [bold]ap apply --job {jid} --submit[/bold]")
+        console.print("[yellow]Tailored, but the documents contain numbers you have not approved. Run "
+                      f"[bold]ap claims review[/bold]; {nxt}.[/yellow]")
+        return "added"
     if not r.get("tailored"):
         console.print(f"[red]Tailoring failed:[/red] {r}")
         raise typer.Exit(1)
     from .apply import run_apply
 
-    cfg = settings().section("apply")
-    dry = (not submit) if submit is not None else bool(cfg.get("dry_run", True))
     console.print(run_apply(conn, job_id=jid, dry_run=dry, workers=1, limit=1))
+    return "added"
+
+
+@app.command("add-list")
+def add_list(path: Path = typer.Argument(..., help="Text file with one posting link per line (# for comments)."),
+             tailor_now: bool = typer.Option(False, "--tailor", help="Also tailor the ones that score as matches.")):
+    """Add many postings you picked (for example from HiringCafe or Simplify): each is scored now; matches are
+    tailored by the next background cycle (or now with --tailor) and wait in the queue. Nothing is applied here."""
+    from .tailor import tailor_matched
+
+    urls = [ln.strip() for ln in path.read_text(encoding="utf-8").splitlines()
+            if ln.strip() and not ln.strip().startswith("#")]
+    conn = _conn()
+    started = db.now_ms()
+    added, skipped = 0, []
+    for u in urls:
+        host = urllib.parse.urlsplit(u).netloc.lower()
+        if not u.startswith("http"):
+            skipped.append((u, "not a link"))
+            continue
+        if "hiringcafe" in host or "hiring.cafe" in host:
+            skipped.append((u, "a HiringCafe page: copy the card's \"Job Posting\" link (the employer's site) instead"))
+            continue
+        try:
+            if add(url=u, company=None, go=False, submit=None) == "added":
+                added += 1
+            else:
+                skipped.append((u, "already applied, or being applied right now"))
+        except Exception as e:  # one bad page never stops the list
+            skipped.append((u, f"{type(e).__name__}: {str(e)[:120]}"))
+    if tailor_now:
+        for row in conn.execute("SELECT id FROM jobs WHERE status='matched' AND updated_at>=?", (started,)).fetchall():
+            console.print(tailor_matched(conn, job_id=row["id"]))
+    console.print(f"Added {added} posting(s).")
+    for u, why in skipped:
+        console.print(f"[yellow]skipped[/yellow] {u}: {why}")
 
 
 @app.command()
@@ -333,6 +376,8 @@ def tick(stage: str = typer.Option("all", help="discover | pipeline (score+tailo
             try:
                 if stage in ("pipeline", "all"):
                     from .tailor import score_candidates, tailor_matched
+                    from .tailor.pipeline import release_held_jobs
+                    release_held_jobs(conn)  # picks up claims.yaml edited by hand too
                     score_candidates(conn, limit=15)
                     tailor_matched(conn, limit=4)
                 a = s.section("apply")
@@ -650,6 +695,10 @@ def needs_retry(item: int, now: bool = typer.Option(False, "--now", help="Apply 
     if job["status"] in db.TERMINAL_STATUSES:
         console.print(f"[yellow]Job {job['id']} is {job['status']}; not retrying (it may already have been sent).[/yellow]")
         raise typer.Exit(1)
+    if row["kind"] == "claims_review" or job["status"] == "awaiting_claims":
+        console.print("[yellow]This job waits for you to approve new numbers in its documents. Run "
+                      "[bold]ap claims review[/bold]; it goes back to the queue once they are approved.[/yellow]")
+        raise typer.Exit(1)
     db.resolve_needs_user(conn, item, "retry")
     db.set_status(conn, job["id"], "tailored", "retry after user fixed a blocker", locked_by=None, locked_at=None)
     console.print(f"Job {job['id']} ({job['company']}) is back in the apply queue.")
@@ -667,8 +716,13 @@ def needs_retry(item: int, now: bool = typer.Option(False, "--now", help="Apply 
 def claims_review():
     """Approve or reject numbers that tailoring introduced."""
     from .tailor import review_claims
+    from .tailor.pipeline import release_held_jobs
 
     review_claims()
+    stats = release_held_jobs(_conn())
+    if any(stats.values()):
+        console.print(f"Jobs waiting for claim review: {stats['released']} back in the apply queue, "
+                      f"{stats['retailor']} to be tailored again (a number was rejected), {stats['waiting']} still waiting.")
 
 
 @secret_app.command("set")
